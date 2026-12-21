@@ -243,6 +243,7 @@ the default palette — if you change one, keep the other in sync.
 | ------------------- | --------------------------------------------- |
 | `npm run dev`       | Dev server at <http://localhost:3000>         |
 | `npm run build`     | Static export to `out/`, then stamp the service worker |
+| `npm run deploy`    | Build, then publish `out/` to Cloudflare      |
 | `npm run start`     | Serve a production build                      |
 | `npm run lint`      | ESLint                                        |
 | `npm run typecheck` | TypeScript, no emit                           |
@@ -264,8 +265,10 @@ your site instead of yliw.isstiaung.me. The preview image is
 `SITE_URL=https://your.domain node scripts/og-image.mjs`.
 
 The public instance at [yliw.isstiaung.me](https://yliw.isstiaung.me) runs
-on Cloudflare Workers static assets. Cloudflare builds and deploys it whenever
-`main` is merged into the `deploy-worker` branch.
+on Cloudflare Workers static assets, configured in `wrangler.jsonc`. Nothing on
+GitHub deploys it: a maintainer runs `npm ci && npm run deploy` from a clean
+checkout of `main` that has passed CI, after `npx wrangler login` once. Forks
+need their own `name` in `wrangler.jsonc`.
 
 Build with `npm run build` rather than `next build` directly: the `postbuild`
 step (`scripts/sw-version.mjs`) gives each build's service worker its own
