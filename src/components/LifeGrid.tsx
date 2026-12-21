@@ -13,6 +13,7 @@ import ShareControls from './ShareControls';
 import ThemeControls from './ThemeControls';
 import Logo from './Logo';
 import { FaArrowLeft, FaEdit, FaRedo } from 'react-icons/fa';
+import { useToday } from '@/utils/useToday';
 import { useRouter } from 'next/navigation';
 import { UserData } from '@/types';
 
@@ -32,14 +33,15 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
   const router = useRouter();
   const readOnly = sharedData !== undefined;
   const userData = sharedData ?? state.userData;
+  const today = useToday();
 
   // Up to ~4,700 cells — only regenerate when the underlying data changes
   const weekData = useMemo(
     () =>
       userData
-        ? generateWeekData(userData.birthDate, userData.endAge, userData.events)
+        ? generateWeekData(userData.birthDate, userData.endAge, userData.events, today)
         : [],
-    [userData]
+    [userData, today]
   );
 
   const weekLookup = useMemo(
