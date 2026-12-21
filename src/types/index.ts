@@ -1,3 +1,5 @@
+import type { Category } from '@/utils/categories';
+
 export interface LifeEvent {
   id: string;
   title: string;
@@ -8,6 +10,8 @@ export interface LifeEvent {
   ongoing?: boolean;
   color: string;
   icon: string;
+  /** Left out until chosen; until then it follows from the icon. See utils/categories. */
+  category?: Category;
   startWeekNumber: number;
   endWeekNumber: number;
 }

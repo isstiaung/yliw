@@ -25,8 +25,11 @@ const PBKDF2_ITERATIONS = 600_000; // OWASP's current figure for PBKDF2-SHA-256
 /** A share link decompressing past this is rejected: no decompression bombs. */
 const MAX_DECOMPRESSED_BYTES = 256 * 1024;
 
-/** `ongoing` is last and optional, so older versions still open the link and just see an end date. */
-type SharedEvent = [title: string, start: string, end: string, color: string, icon: string, ongoing?: 1];
+/**
+ * The last two are optional and last, so older versions still open the link:
+ * they see an end date, and the category that goes with the icon.
+ */
+type SharedEvent = [title: string, start: string, end: string, color: string, icon: string, ongoing?: 0 | 1, category?: string];
 
 interface SharePayload {
   v: number;
@@ -112,6 +115,7 @@ export function toPayload(user: UserData, includeNotes = false): SharePayload {
     e: user.events.map((ev): SharedEvent => {
       const start = formatDateForInput(ev.startDate);
       const end = formatDateForInput(ev.endDate);
+      if (ev.category) return [ev.title, start, end, ev.color, ev.icon, ev.ongoing ? 1 : 0, ev.category];
       return ev.ongoing ? [ev.title, start, end, ev.color, ev.icon, 1] : [ev.title, start, end, ev.color, ev.icon];
     }),
     ...(includeNotes && Object.keys(user.notes).length > 0 ? { w: user.notes } : {}),
@@ -172,7 +176,7 @@ export function fromPayload(raw: unknown): UserData {
     quote: typeof p.q === 'string' ? p.q : '',
     notes: p.w,
     events: rows.map((ev, i) =>
-      ev ? { id: ids[i], title: ev[0], startDate: day(ev[1]), endDate: day(ev[2]), color: ev[3], icon: ev[4], ongoing: ev[5] === 1 } : null
+      ev ? { id: ids[i], title: ev[0], startDate: day(ev[1]), endDate: day(ev[2]), color: ev[3], icon: ev[4], ongoing: ev[5] === 1, category: ev[6] } : null
     ),
   });
   if (!user) throw new ShareLinkError('This link is damaged.');

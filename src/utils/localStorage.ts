@@ -1,4 +1,5 @@
 import { UserData, LifeEvent } from '@/types';
+import { parseCategory } from './categories';
 import { readNotes } from './notes';
 import { formatDateForInput, mapDateRangeToWeeks, MAX_END_AGE, parseStrictDate } from '@/utils/dateCalculations';
 
@@ -18,6 +19,7 @@ interface SerializedEvent {
   startDate: string;
   endDate: string;
   ongoing?: boolean;
+  category?: string;
   color: string;
   icon: string;
   startWeekNumber: number;
@@ -227,6 +229,7 @@ export function deserializeUserData(data: unknown, onSkip?: (title: string) => v
       continue;
     }
 
+    const category = parseCategory(e.category);
     const weekRange = mapDateRangeToWeeks(birthDate, startDate, endDate);
 
     events.push({
@@ -237,6 +240,7 @@ export function deserializeUserData(data: unknown, onSkip?: (title: string) => v
       ...(e.ongoing === true ? { ongoing: true } : {}),
       color: typeof e.color === 'string' && HEX_COLOR.test(e.color) ? e.color : '#b4471f',
       icon: typeof e.icon === 'string' ? e.icon : 'Star',
+      ...(category ? { category } : {}),
       startWeekNumber: weekRange.startWeek,
       endWeekNumber: weekRange.endWeek,
     });

@@ -1,4 +1,5 @@
 import { parseStrictDate } from './dateCalculations';
+import { Category, parseCategory } from './categories';
 import { eventColors } from './eventColors';
 import { iconOptions } from './icons';
 
@@ -9,6 +10,7 @@ export interface ParsedCsvEvent {
   ongoing?: boolean;
   color: string;
   icon: string;
+  category?: Category;
 }
 
 export interface CsvImportResult {
@@ -34,6 +36,7 @@ const COLUMN_ALIASES: Record<string, string[]> = {
   startDate: ['start_date', 'startdate', 'start date', 'start', 'from'],
   endDate: ['end_date', 'enddate', 'end date', 'end', 'to'],
   color: ['color', 'colour'],
+  category: ['category', 'group'],
   icon: ['icon', 'event_type', 'event type', 'type'],
 };
 
@@ -170,6 +173,7 @@ export function parseEventsCsv(text: string, birthDate: Date, endAge: number, no
       continue;
     }
 
+    const category = parseCategory(cell(row, 'category'));
     events.push({
       title,
       startDate,
@@ -177,6 +181,7 @@ export function parseEventsCsv(text: string, birthDate: Date, endAge: number, no
       ...(ongoing ? { ongoing } : {}),
       color: resolveColor(cell(row, 'color'), events.length),
       icon: resolveIcon(cell(row, 'icon')),
+      ...(category ? { category } : {}),
     });
   }
 

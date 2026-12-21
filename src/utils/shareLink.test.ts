@@ -206,3 +206,13 @@ describe('week notes in links', () => {
     expect((await open(true)).notes).toEqual(user().notes);
   });
 });
+
+describe('categories in links', () => {
+  it('survive, with or without the milestone being ongoing', async () => {
+    const data = user();
+    data.events[0].category = 'Other';
+    data.events[1] = { ...data.events[1], category: 'Work', ongoing: true };
+    const { events } = await decodeShareFragment(parseFragment(await encodeShareFragment(data))!);
+    expect(events.map(e => [e.category, !!e.ongoing])).toEqual([['Other', false], ['Work', true], [undefined, false]]);
+  });
+});

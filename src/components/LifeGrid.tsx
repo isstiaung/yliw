@@ -9,12 +9,14 @@ import MilestoneDialog from './MilestoneDialog';
 import WeekTooltip, { TooltipTarget } from './WeekTooltip';
 import { nextWeekForKey, weekAtPoint, WEEKS_PER_ROW } from '@/utils/gridNavigation';
 import PrintControls from './PrintControls';
+import MilestoneViewControls from './MilestoneViewControls';
 import ExportControls from './ExportControls';
 import DataControls from './DataControls';
 import ShareControls from './ShareControls';
 import ThemeControls from './ThemeControls';
 import Logo from './Logo';
 import { FaArrowLeft, FaEdit, FaRedo } from 'react-icons/fa';
+import { applyView, legendFor, MilestoneView } from '@/utils/categories';
 import { notesByWeek } from '@/utils/notes';
 import { useToday } from '@/utils/useToday';
 import { flushSync } from 'react-dom';
@@ -45,6 +47,11 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
     [sharedData, state.userData, today]
   );
 
+  // What is drawn: the milestones as filtered and coloured by the view.
+  // Editing, sharing and the calendar file go on using userData.
+  const [view, setView] = useState<MilestoneView>({ hidden: new Set(), byCategory: false });
+  const shown = useMemo(() => applyView(userData?.events ?? [], view), [userData, view]);
+
   // Up to ~4,700 cells — only regenerate when the underlying data changes
   const weekData = useMemo(
     () =>
@@ -52,12 +59,12 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
         ? generateWeekData(
             userData.birthDate,
             userData.endAge,
-            userData.events,
+            shown,
             today,
             notesByWeek(userData.birthDate, userData.notes)
           )
         : [],
-    [userData, today]
+    [userData, shown, today]
   );
 
   const weekLookup = useMemo(
@@ -241,11 +248,13 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
 
   const { lived: weeksLived, remaining: weeksRemaining, percentLived: pctLived } = summarizeWeeks(weekData);
 
+  const legend = legendFor(shown, view.byCategory);
+
   const stats = [
     { label: 'Weeks lived', value: weeksLived.toLocaleString() },
     { label: 'Weeks remaining', value: weeksRemaining.toLocaleString() },
     { label: 'Life lived', value: `${pctLived}%` },
-    { label: 'Milestones', value: userData.events.length.toLocaleString() },
+    { label: 'Milestones', value: shown.length.toLocaleString() },
   ];
 
   return (
@@ -320,10 +329,10 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
                   <span className="w-3 h-3 rounded-[2px]" style={{ background: 'var(--week-current)' }} />
                   <span className="text-[var(--muted)]">This week</span>
                 </div>
-                {userData.events.map(event => (
-                  <div key={event.id} className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-[2px]" style={{ background: event.color }} />
-                    <span className="text-[var(--muted)]">{event.title}</span>
+                {legend.map(({ key, color, label }) => (
+                  <div key={key} className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-[2px]" style={{ background: color }} />
+                    <span className="text-[var(--muted)]">{label}</span>
                   </div>
                 ))}
               </div>
@@ -494,7 +503,7 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
                   onMove={setSelectedWeek}
                   onClose={closeBar}
                   onAdd={readOnly ? undefined : () => setDialog({ day: getWeekDate(userData.birthDate, selected.weekNumber) })}
-                  onEdit={readOnly ? undefined : event => setDialog({ event })}
+                  onEdit={readOnly ? undefined : ({ id }) => setDialog({ event: userData.events.find(e => e.id === id) })}
                   year={weekRows[getAgeFromWeek(selected.weekNumber)]}
                   onNote={readOnly ? undefined : text => setNote(selected.weekNumber, text)}
                 />
@@ -506,8 +515,11 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
           <div className="lg:col-span-1 print-hide">
             <div className="space-y-5">
               <ThemeControls />
+              {userData.events.length > 0 && (
+                <MilestoneViewControls events={userData.events} view={view} onChange={setView} />
+              )}
               <PrintControls years={userData.endAge} />
-              <ExportControls userData={userData} weekData={weekData} />
+              <ExportControls userData={{ ...userData, events: shown }} events={userData.events} legend={legend} weekData={weekData} />
               {!readOnly && <ShareControls userData={userData} />}
               {!readOnly && <DataControls />}
 
