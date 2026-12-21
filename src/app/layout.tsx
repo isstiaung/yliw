@@ -4,6 +4,7 @@ import "./globals.css";
 import { LifeDataProvider } from "@/contexts/LifeDataContext";
 import DataNotice from "@/components/DataNotice";
 import { themeInitScript } from "@/utils/themes";
+import { reloadScript } from "@/utils/reloadScript";
 import ServiceWorker from "@/components/ServiceWorker";
 import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/utils/site";
 
@@ -80,6 +81,7 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable} ${caveat.variable} antialiased`}
       >
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: reloadScript }} />
         <script
           type="application/ld+json"
           // `<` escaped so no field can ever close the script tag early.

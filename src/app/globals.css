@@ -251,6 +251,16 @@ body {
   animation: week-pulse 1.4s infinite;
 }
 
+/* Hidden, and out of the tab order, until loading has clearly stalled. This is
+   a delay rather than motion, so it also runs under reduced motion. */
+.loading-help {
+  animation: loading-help 1ms 6s backwards;
+}
+
+@keyframes loading-help {
+  from { visibility: hidden; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rise-in,
   .modal-panel::backdrop,
