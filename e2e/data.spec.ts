@@ -174,7 +174,9 @@ test('an ongoing milestone is drawn up to this week', async ({ page }) => {
   await dialog.getByLabel('Still going').check();
   await expect(dialog.getByLabel('End date')).toBeDisabled();
   await dialog.getByRole('button', { name: 'Add milestone' }).click();
-  await expect(dialog).toHaveCount(0); // its preview shows the same dates
+  // By element, not role: a closed dialog loses its role a moment before it is
+  // removed, and its preview shows the same dates.
+  await expect(page.locator('dialog')).toHaveCount(0);
   await expect(page.getByText(/ – present$/)).toBeVisible();
 
   await page.clock.setFixedTime(new Date('2026-10-14T12:00:00')); // two weeks on
