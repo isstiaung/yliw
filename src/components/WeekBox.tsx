@@ -54,6 +54,9 @@ function WeekBox({ weekData, className = '' }: WeekBoxProps) {
     borderColor = event.color;
   }
 
+  // Someone else's milestone takes the lower corner, so both stay visible.
+  const other = weekData.others?.[0];
+
   return (
     <div
       className={`week-box relative ${className}`}
@@ -64,12 +67,14 @@ function WeekBox({ weekData, className = '' }: WeekBoxProps) {
         weekData.weekNumber,
         getAgeFromWeek(weekData.weekNumber),
         isCurrent ? 'current' : isPast ? 'past' : 'future',
-        weekData.events.map(e => e.title)
+        [...weekData.events, ...(weekData.others ?? [])].map(e => e.title),
+        weekData.note !== undefined
       )}
       style={{
         '--bg-color': backgroundColor,
         '--border-color': borderColor,
         backgroundColor: backgroundColor,
+        backgroundImage: other ? `linear-gradient(135deg, transparent 50%, ${other.color} 50%)` : undefined,
         borderColor: borderColor,
         width: 'var(--week-size, 10px)',
         height: 'var(--week-size, 10px)',
@@ -90,6 +95,14 @@ function WeekBox({ weekData, className = '' }: WeekBoxProps) {
             }}
           />
         </div>
+      )}
+
+      {/* A folded corner for a note. Not printed: notes stay off the poster. */}
+      {weekData.note !== undefined && (
+        <div
+          className="print-hide absolute right-0 top-0 h-[45%] w-[45%] bg-[var(--accent)]"
+          style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%)', boxShadow: '0 0 0 1px var(--paper)' }}
+        />
       )}
 
       {/* Current week indicator */}

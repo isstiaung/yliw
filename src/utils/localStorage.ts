@@ -1,4 +1,6 @@
 import { UserData, LifeEvent } from '@/types';
+import { parseCategory } from './categories';
+import { readNotes } from './notes';
 import { formatDateForInput, mapDateRangeToWeeks, MAX_END_AGE, parseStrictDate } from '@/utils/dateCalculations';
 
 const STORAGE_KEY = 'yliw-user-data';
@@ -17,6 +19,7 @@ interface SerializedEvent {
   startDate: string;
   endDate: string;
   ongoing?: boolean;
+  category?: string;
   color: string;
   icon: string;
   startWeekNumber: number;
@@ -29,6 +32,7 @@ interface SerializedUserData {
   endAge: number;
   quote: string;
   events: SerializedEvent[];
+  notes?: Record<string, string>;
 }
 
 export function serializeUserData(userData: UserData): SerializedUserData {
@@ -42,6 +46,7 @@ export function serializeUserData(userData: UserData): SerializedUserData {
       startDate: formatDateForInput(event.startDate),
       endDate: formatDateForInput(event.endDate),
     })),
+    ...(Object.keys(userData.notes).length > 0 ? { notes: userData.notes } : {}),
   };
 }
 
@@ -224,6 +229,7 @@ export function deserializeUserData(data: unknown, onSkip?: (title: string) => v
       continue;
     }
 
+    const category = parseCategory(e.category);
     const weekRange = mapDateRangeToWeeks(birthDate, startDate, endDate);
 
     events.push({
@@ -234,6 +240,7 @@ export function deserializeUserData(data: unknown, onSkip?: (title: string) => v
       ...(e.ongoing === true ? { ongoing: true } : {}),
       color: typeof e.color === 'string' && HEX_COLOR.test(e.color) ? e.color : '#b4471f',
       icon: typeof e.icon === 'string' ? e.icon : 'Star',
+      ...(category ? { category } : {}),
       startWeekNumber: weekRange.startWeek,
       endWeekNumber: weekRange.endWeek,
     });
@@ -245,5 +252,6 @@ export function deserializeUserData(data: unknown, onSkip?: (title: string) => v
     endAge: raw.endAge,
     quote: typeof raw.quote === 'string' ? raw.quote : '',
     events,
+    notes: readNotes(raw.notes),
   };
 }

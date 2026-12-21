@@ -94,7 +94,7 @@ export default function SetupForm() {
       }
       updateProfile(profile);
     } else {
-      const userData: UserData = { ...profile, events: [] };
+      const userData: UserData = { ...profile, events: [], notes: {} };
       setUserData(userData);
     }
     setPhase('events');

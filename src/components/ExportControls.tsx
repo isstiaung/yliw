@@ -1,13 +1,18 @@
 'use client';
 
 import React, { useState } from 'react';
-import { UserData, WeekData } from '@/types';
+import { LifeEvent, UserData, WeekData } from '@/types';
+import { LegendEntry } from '@/utils/categories';
 import { downloadPosterPng, downloadPosterSvg, fileStem, readPalette } from '@/utils/posterExport';
 import { downloadIcs } from '@/utils/ics';
 import { FaCalendarAlt, FaDownload, FaFileImage } from 'react-icons/fa';
 
 interface ExportControlsProps {
+  /** What the poster shows: may leave out hidden categories. */
   userData: UserData;
+  /** Every milestone, for the calendar file. */
+  events: LifeEvent[];
+  legend: LegendEntry[];
   weekData: WeekData[];
   className?: string;
 }
@@ -18,7 +23,7 @@ interface ExportControlsProps {
  * Printing already covers paper; this covers sharing. Both come from the same
  * data, and the SVG is a real vector rather than a screenshot.
  */
-export default function ExportControls({ userData, weekData, className = '' }: ExportControlsProps) {
+export default function ExportControls({ userData, events, legend, weekData, className = '' }: ExportControlsProps) {
   const [busy, setBusy] = useState<'png' | 'svg' | 'ics' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,11 +31,11 @@ export default function ExportControls({ userData, weekData, className = '' }: E
     setBusy(kind);
     setError(null);
     try {
-      const options = { userData, weekData, palette: readPalette() };
+      const options = { userData, weekData, legend, palette: readPalette() };
       if (kind === 'svg') downloadPosterSvg(options);
       else if (kind === 'ics')
         downloadIcs(
-          { calendarName: `${userData.name}'s milestones`, events: userData.events },
+          { calendarName: `${userData.name}'s milestones`, events },
           `${fileStem(userData.name)}.ics`
         );
       else await downloadPosterPng(options);
@@ -61,9 +66,9 @@ export default function ExportControls({ userData, weekData, className = '' }: E
         </button>
         <button
           onClick={() => run('ics')}
-          disabled={busy !== null || userData.events.length === 0}
+          disabled={busy !== null || events.length === 0}
           className={buttonClass}
-          title={userData.events.length === 0 ? 'Add a milestone first' : undefined}
+          title={events.length === 0 ? 'Add a milestone first' : undefined}
         >
           <FaCalendarAlt className="w-3.5 h-3.5" />
           Download ICS

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useReducer, useEffect, useMemo, useRef, ReactNode } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { UserData, LifeEvent, AppPhase } from '@/types';
 import {
   readStoredText,
@@ -12,11 +12,13 @@ import {
   DamagedData,
 } from '@/utils/localStorage';
 import { clearBackupRecord } from '@/utils/backup';
+import { requestPersistence } from '@/utils/storageProtection';
+import { withNote } from '@/utils/notes';
 import { useToday } from '@/utils/useToday';
 import { mapDateRangeToWeeks, resolveOngoing } from '@/utils/dateCalculations';
 
-/** Everything the setup form edits: the calendar minus its milestones. */
-export type Profile = Omit<UserData, 'events'>;
+/** Everything the setup form edits: the calendar minus its milestones and notes. */
+export type Profile = Omit<UserData, 'events' | 'notes'>;
 
 interface LifeDataState {
   userData: UserData | null;
@@ -34,6 +36,7 @@ type LifeDataAction =
   | { type: 'ADD_EVENT'; payload: Omit<LifeEvent, 'id' | 'startWeekNumber' | 'endWeekNumber'> }
   | { type: 'UPDATE_EVENT'; payload: LifeEvent }
   | { type: 'UPDATE_PROFILE'; payload: Profile }
+  | { type: 'SET_NOTE'; payload: { weekNumber: number; text: string } }
   | { type: 'RESTORE_EVENT'; payload: LifeEvent }
   | { type: 'DELETE_EVENT'; payload: string }
   | { type: 'LOAD_DATA'; payload: { userData: UserData | null; damaged: DamagedData | null } }
@@ -110,12 +113,19 @@ function lifeDataReducer(state: LifeDataState, action: LifeDataAction): LifeData
         ...state,
         userData: {
           ...action.payload,
+          notes: state.userData.notes,
           events: state.userData.events.map(event => {
             const weekRange = mapDateRangeToWeeks(birthDate, event.startDate, event.endDate);
             return { ...event, startWeekNumber: weekRange.startWeek, endWeekNumber: weekRange.endWeek };
           }),
         },
       };
+    }
+    case 'SET_NOTE': {
+      if (!state.userData) return state;
+      const { weekNumber, text } = action.payload;
+      const { birthDate, notes } = state.userData;
+      return { ...state, userData: { ...state.userData, notes: withNote(birthDate, notes, weekNumber, text) } };
     }
     case 'RESTORE_EVENT': {
       // Undo of a delete. Another tab may have brought it back already.
@@ -186,7 +196,11 @@ interface LifeDataContextType {
   updateProfile: (profile: Profile) => void;
   deleteEvent: (eventId: string) => void;
   restoreEvent: (event: LifeEvent) => void;
+  setNote: (weekNumber: number, text: string) => void;
   clearData: () => void;
+  /** Another person's calendar, laid over this one. In memory only. */
+  comparison: UserData | null;
+  setComparison: (other: UserData | null) => void;
   discardDamaged: () => void;
 }
 
@@ -194,6 +208,8 @@ const LifeDataContext = createContext<LifeDataContextType | undefined>(undefined
 
 export function LifeDataProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(lifeDataReducer, initialState);
+
+  const [comparison, setComparison] = useState<UserData | null>(null);
 
   /** The stored text this tab last read or wrote; anything else is news. */
   const lastSeen = useRef<string | null>(null);
@@ -247,6 +263,7 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
 
   const addEvent = (event: Omit<LifeEvent, 'id' | 'startWeekNumber' | 'endWeekNumber'>) => {
     dispatch({ type: 'ADD_EVENT', payload: event });
+    requestPersistence();
   };
 
   const updateEvent = (event: LifeEvent) => {
@@ -265,11 +282,16 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'RESTORE_EVENT', payload: event });
   };
 
+  const setNote = (weekNumber: number, text: string) => {
+    dispatch({ type: 'SET_NOTE', payload: { weekNumber, text } });
+  };
+
   const clearData = () => {
     // The save effect only ever writes, and skips a null calendar, so storage
     // has to be cleared here or the calendar comes back on the next load.
     clearUserData();
     clearBackupRecord();
+    setComparison(null);
     lastSeen.current = null;
     dispatch({ type: 'CLEAR_DATA' });
   };
@@ -299,7 +321,10 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
         updateProfile,
         deleteEvent,
         restoreEvent,
+        setNote,
         clearData,
+        comparison,
+        setComparison,
         discardDamaged,
       }}
     >

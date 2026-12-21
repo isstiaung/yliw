@@ -44,6 +44,13 @@ Inspired by Tim Urban's [*Your Life in Weeks*](https://waitbutwhy.com/2014/05/li
   ones already on it.
 - **Ongoing chapters.** Mark a milestone as still going and it grows by a square
   each week.
+- **Week notes.** Write a line or two about any week. Notes stay off the poster,
+  and out of share links unless you include them.
+- **Year view.** Open any year as 52 tiles large enough to tap on a phone.
+- **Categories.** Work, travel, family and so on, taken from the icon unless you
+  choose one. Hide some, or colour by category for a shorter legend.
+- **Compare two lives.** Lay a partner's or parent's calendar over yours from
+  their share link, by date or by age.
 - **Bulk import.** Paste your life in from a CSV instead of typing 40 events by
   hand. Malformed rows are reported per-row and skipped rather than failing the
   whole file.
@@ -145,7 +152,9 @@ wedding stays visible inside a four-year job — and the tooltip names both.
 Only `title` and `start_date` are required. `end_date` defaults to
 `start_date` for single-week events, or can be `ongoing` for something that has
 not ended. Blank colours are auto-assigned from the
-palette, and unrecognised icons fall back to a default. Column headers accept
+palette, and unrecognised icons fall back to a default. An optional `category`
+column takes Education, Work, Family, Home, Travel, Health, Leisure or Other.
+Column headers accept
 common aliases (`event`/`name` for `title`, `from`/`start` for `start_date`,
 and so on). You can download a filled-in template from inside the app.
 
@@ -170,7 +179,10 @@ Trip to Japan,2022-04-02,2022-04-16,,Plane
   the passphrase separately. Without it the link cannot be opened, and a lost
   passphrase cannot be recovered.
 
-Opening a link shows the calendar read-only and saves nothing. **Save a copy
+Week notes are left out unless you tick **Include my week notes**.
+
+Opening a link shows the calendar read-only and saves nothing. **Compare with
+mine** lays it over your own, still without saving it. **Save a copy
 as mine** keeps it, and asks first if that would replace your own calendar.
 
 ### Exporting and printing
@@ -212,6 +224,9 @@ src/
     ├── printStyles.ts       # Per-paper-size @media print rules
     ├── themes.ts            # Theme presets, init script, external store
     ├── localStorage.ts      # Save/load/export/import
+    ├── categories.ts       # Milestone categories, filters and the legend
+    ├── notes.ts            # Week notes, stored by calendar day
+    ├── storageProtection.ts # Persistent storage and the install prompt
     ├── backup.ts           # What the last backup held, for the reminder
     ├── useToday.ts         # Today's date, updated when the day changes
     └── eventColors.ts

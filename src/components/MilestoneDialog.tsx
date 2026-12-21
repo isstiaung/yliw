@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLifeData } from '@/contexts/LifeDataContext';
 import { LifeEvent } from '@/types';
 import { formatEventDates, mapDateRangeToWeeks, parseLocalDate, formatDateForInput } from '@/utils/dateCalculations';
+import { categories, Category, categoryOfIcon } from '@/utils/categories';
 import { eventColors } from '@/utils/eventColors';
 import IconPicker from './IconPicker';
 import MilestoneIcon from './MilestoneIcon';
@@ -15,6 +16,8 @@ interface EventFormData {
   ongoing: boolean;
   color: string;
   icon: string;
+  /** Blank while it follows the icon. */
+  category: Category | '';
 }
 
 interface MilestoneDialogProps {
@@ -43,6 +46,7 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
       ongoing: event?.ongoing ?? false,
       color: event?.color ?? eventColors[0],
       icon: event?.icon ?? 'Birthday',
+      category: event?.category ?? '',
     };
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -137,7 +141,8 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
       endDate: formData.ongoing ? parseLocalDate(formatDateForInput(new Date())) : parseLocalDate(formData.endDate),
       ...(formData.ongoing ? { ongoing: true } : {}),
       color: formData.color,
-      icon: formData.icon
+      icon: formData.icon,
+      ...(formData.category ? { category: formData.category } : {}),
     };
 
     if (event) {
@@ -296,6 +301,23 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
                 selectedIcon={formData.icon}
                 onIconSelect={(iconName) => setFormData(prev => ({ ...prev, icon: iconName }))}
               />
+            </div>
+
+            <div>
+              <label htmlFor="category" className="block text-sm font-medium text-[var(--ink)] mb-1.5">
+                Category
+              </label>
+              <select
+                id="category"
+                value={formData.category}
+                onChange={e => setFormData(prev => ({ ...prev, category: e.target.value as Category | '' }))}
+                className={inputClass(false)}
+              >
+                <option value="">From the icon ({categoryOfIcon(formData.icon)})</option>
+                {categories.map(({ name }) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
             </div>
 
             {/* Preview */}

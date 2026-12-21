@@ -13,7 +13,7 @@ export default function BackupReminder({ userData }: { userData: UserData }) {
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg border border-[var(--line)] bg-[var(--paper)] p-4 text-sm">
       <p className="text-[var(--ink)]">
-        {count} milestones aren&apos;t backed up.{' '}
+        {count} {Object.keys(userData.notes).length > 0 ? 'milestones and notes' : 'milestones'} aren&apos;t backed up.{' '}
         <span className="text-[var(--muted)]">Your calendar lives only in this browser, so keep a copy.</span>
       </p>
       <div className="flex items-center gap-4">

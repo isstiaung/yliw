@@ -78,6 +78,8 @@ export interface PosterOptions {
   userData: UserData;
   weekData: WeekData[];
   palette?: PosterPalette;
+  /** Entries after the three fixed ones. One per milestone if left out. */
+  legend?: Array<{ color: string; label: string }>;
 }
 
 /* ---- text layout --------------------------------------------------------
@@ -162,7 +164,7 @@ const QUOTE_SIZE = 19;
 const QUOTE_LINE_HEIGHT = 28;
 const MAX_QUOTE_LINES = 5;
 
-export function buildPosterSvg({ userData, weekData, palette = FALLBACK }: PosterOptions): string {
+export function buildPosterSvg({ userData, weekData, palette = FALLBACK, legend: milestones }: PosterOptions): string {
   const { box, gap, padding, labelGutter } = GEOMETRY;
   const step = box + gap;
   const rows = Math.ceil(weekData.length / WEEKS_PER_ROW);
@@ -171,7 +173,8 @@ export function buildPosterSvg({ userData, weekData, palette = FALLBACK }: Poste
   const gridLeft = padding + labelGutter;
 
   const headerHeight = 132;
-  const legendRows = Math.ceil((userData.events.length + 3) / 4);
+  const entries = milestones ?? userData.events.map(e => ({ color: e.color, label: e.title }));
+  const legendRows = Math.ceil((entries.length + 3) / 4);
   const legendHeight = legendRows * 26 + 16;
   const gridTop = padding + headerHeight + legendHeight;
   const gridHeight = rows * step - gap;
@@ -235,7 +238,7 @@ export function buildPosterSvg({ userData, weekData, palette = FALLBACK }: Poste
     [palette.weekFuture, 'Future'],
     [palette.weekPast, 'Lived'],
     [palette.weekCurrent, 'This week'],
-    ...userData.events.map(e => [e.color, e.title] as [string, string]),
+    ...entries.map(({ color, label }) => [color, label] as [string, string]),
   ];
   const columnWidth = (gridWidth + labelGutter) / 4;
   const labelWidth = columnWidth - 19 - 12;
@@ -270,6 +273,12 @@ export function buildPosterSvg({ userData, weekData, palette = FALLBACK }: Poste
     parts.push(
       `<rect x="${x}" y="${y}" width="${box}" height="${box}" rx="2" fill="${escapeXml(fill)}" stroke="${escapeXml(stroke)}" stroke-width="1"/>`
     );
+    const other = week.others?.[0];
+    if (other) {
+      parts.push(
+        `<path d="M${x + box} ${y}V${y + box}H${x}Z" fill="${escapeXml(other.color)}"/>`
+      );
+    }
     const iconId = week.event && iconIds.get(week.event.icon);
     if (iconId) {
       parts.push(

@@ -3,6 +3,7 @@
 import React, { useRef, useState } from 'react';
 import { FaDownload, FaUpload } from 'react-icons/fa';
 import { useLifeData } from '@/contexts/LifeDataContext';
+import StorageStatus from './StorageStatus';
 import { parseImport } from '@/utils/localStorage';
 import { downloadBackup, loadBackupRecord, markBackedUp } from '@/utils/backup';
 
@@ -80,6 +81,7 @@ export default function DataControls({ className = '' }: { className?: string })
         Back up your calendar or move it between devices.{' '}
         {record.savedOn ? `Last backup: ${new Date(record.savedOn).toLocaleDateString()}.` : 'No backup yet.'}
       </p>
+      <StorageStatus />
     </div>
   );
 }

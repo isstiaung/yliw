@@ -173,3 +173,11 @@ describe('parseEventsCsv — ongoing milestones', () => {
     expect(parse('Job,2030-01-01,ongoing').errors[0]).toContain('cannot start in the future');
   });
 });
+
+describe('parseEventsCsv — categories', () => {
+  it('reads a known category and ignores any other', () => {
+    const { events } = parseEventsCsv(
+      'title,start_date,category\nLisbon,2020-01-01,travel\nThing,2020-01-01,nonsense', new Date(1990, 2, 12), 90);
+    expect(events.map(e => e.category)).toEqual(['Travel', undefined]);
+  });
+});

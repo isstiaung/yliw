@@ -191,22 +191,18 @@ export function summarizeWeeks(weeks: WeekData[]): LifeStats {
   };
 }
 
-export function generateWeekData(
-  birthDate: Date,
-  endAge: number,
-  events: LifeEvent[],
-  now: Date = new Date()
-): WeekData[] {
-  const totalWeeks = calculateTotalWeeks(endAge);
-  const currentWeek = calculateWeekNumber(birthDate, now);
-
-  // Week ranges come from the dates, never from the numbers stored on the
-  // event: those go stale if the maths or the birth date ever change.
-  //
-  // Where events overlap, the shortest wins the square, so a one-week wedding
-  // stays visible inside a four-year job. Ties go to the earlier-added event.
-  // Every overlapping event is still listed on the week, for the tooltip and
-  // the accessible name.
+/**
+ * The events in each week, by index from week 1.
+ *
+ * Week ranges come from the dates, never from the numbers stored on the
+ * event: those go stale if the maths or the birth date ever change.
+ *
+ * Where events overlap, the shortest wins the square, so a one-week wedding
+ * stays visible inside a four-year job. Ties go to the earlier-added event.
+ * Every overlapping event is still listed on the week, for the tooltip and
+ * the accessible name.
+ */
+function eventsPerWeek(birthDate: Date, events: LifeEvent[], totalWeeks: number): LifeEvent[][] {
   const ranked = events
     .map((event, order) => {
       const { startWeek, endWeek } = mapDateRangeToWeeks(birthDate, event.startDate, event.endDate);
@@ -220,7 +216,35 @@ export function generateWeekData(
     const to = Math.min(endWeek, totalWeeks);
     for (let week = from; week <= to; week++) perWeek[week - 1].push(event);
   }
+  return perWeek;
+}
 
+/**
+ * Lay another person's events over a calendar. `anchor` decides how the two
+ * line up: the calendar's own birth date puts them on the days they happened,
+ * the other person's puts them at the age they were.
+ */
+export function overlayEvents(weekData: WeekData[], anchor: Date, events: LifeEvent[]): WeekData[] {
+  const perWeek = eventsPerWeek(anchor, events, weekData.length);
+  return weekData.map((week, i) => (perWeek[i].length > 0 ? { ...week, others: perWeek[i] } : week));
+}
+
+/** Whole weeks two people have both been alive. */
+export function weeksTogether(a: Date, b: Date, today: Date): number {
+  return Math.max(0, Math.floor(differenceInCalendarDays(today, a > b ? a : b) / 7));
+}
+
+export function generateWeekData(
+  birthDate: Date,
+  endAge: number,
+  events: LifeEvent[],
+  now: Date = new Date(),
+  notes?: Map<number, string>
+): WeekData[] {
+  const totalWeeks = calculateTotalWeeks(endAge);
+  const currentWeek = calculateWeekNumber(birthDate, now);
+
+  const perWeek = eventsPerWeek(birthDate, events, totalWeeks);
   const weekData: WeekData[] = [];
   for (let weekNumber = 1; weekNumber <= totalWeeks; weekNumber++) {
     const weekEvents = perWeek[weekNumber - 1];
@@ -232,6 +256,7 @@ export function generateWeekData(
       isCurrent: weekNumber === currentWeek,
       event: weekEvents[0],
       events: weekEvents,
+      note: notes?.get(weekNumber),
     });
   }
 

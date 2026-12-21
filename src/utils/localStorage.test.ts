@@ -25,6 +25,7 @@ const sample = (): UserData => ({
   birthDate: parseLocalDate('1990-03-12'),
   endAge: 90,
   quote: 'Memento mori',
+  notes: { '2019-06-17': 'Rained all day' },
   events: [{
     id: 'e1',
     title: 'University',
@@ -193,6 +194,7 @@ describe('export / import', () => {
     expect(userData.name).toBe('Alex Rivera');
     expect(formatDateForInput(userData.events[0].startDate)).toBe('2008-09-15');
     expect(skipped).toEqual([]);
+    expect(userData.notes).toEqual({ '2019-06-17': 'Rained all day' });
   });
 
   it('saves nothing by itself, so the app can ask first', () => {

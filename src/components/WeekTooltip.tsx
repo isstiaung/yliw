@@ -63,11 +63,14 @@ export default function WeekTooltip({ target, birthDate }: { target: TooltipTarg
         <div className="font-medium">Week {week.weekNumber}</div>
         <div className="text-[var(--paper)]/60">{formatWeekRange(birthDate, week.weekNumber)}</div>
         <div className="text-[var(--paper)]/60">Age {age}</div>
-        {week.events.map(event => (
+        {[...week.events, ...(week.others ?? [])].map(event => (
           <div key={event.id} className="font-medium mt-1" style={{ color: 'var(--tooltip-event)' }}>
             {event.title}
           </div>
         ))}
+        {week.note && (
+          <div className="mt-1 max-w-48 whitespace-pre-line text-left line-clamp-3">{week.note}</div>
+        )}
       </div>
       <div
         ref={arrowRef}
