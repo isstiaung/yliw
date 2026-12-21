@@ -12,6 +12,7 @@ import {
   DamagedData,
 } from '@/utils/localStorage';
 import { clearBackupRecord } from '@/utils/backup';
+import { requestPersistence } from '@/utils/storageProtection';
 import { withNote } from '@/utils/notes';
 import { useToday } from '@/utils/useToday';
 import { mapDateRangeToWeeks, resolveOngoing } from '@/utils/dateCalculations';
@@ -262,6 +263,7 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
 
   const addEvent = (event: Omit<LifeEvent, 'id' | 'startWeekNumber' | 'endWeekNumber'>) => {
     dispatch({ type: 'ADD_EVENT', payload: event });
+    requestPersistence();
   };
 
   const updateEvent = (event: LifeEvent) => {
