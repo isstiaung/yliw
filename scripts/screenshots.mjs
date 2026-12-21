@@ -53,13 +53,26 @@ const seed = {
   })),
 };
 
+/** Someone to compare with: also fictional. */
+const sam = {
+  name: 'Sam Lee',
+  birthDate: '1992-06-20',
+  endAge: 90,
+  quote: '',
+  events: [
+    ['Design school',     '2010-09-06', '2014-06-13', '#c9921e', 'Graduation'],
+    ['Lived in Porto',    '2014-09-01', '2017-01-27', '#3f7d6a', 'Home'],
+    ['Own studio',        '2020-02-03', '2025-08-29', '#7c4d80', 'Briefcase'],
+  ].map(([title, startDate, endDate, color, icon]) => ({ id: title, title, startDate, endDate, color, icon })),
+};
+
 const browser = await chromium.launch();
 const shots = [];
 
-async function shoot(name, { path: urlPath, theme, seeded, width = 1440, height = 940, fullPage = true, clipTo }) {
+async function shoot(name, { path: urlPath, theme, seeded, width = 1440, height = 940, scale = 2, fullPage = true, clipTo, clipWeeks, data = seed, prepare }) {
   const ctx = await browser.newContext({
     viewport: { width, height },
-    deviceScaleFactor: 2,
+    deviceScaleFactor: scale,
     colorScheme: 'light',
     reducedMotion: 'reduce', // the cards have a rise-in animation
   });
@@ -74,14 +87,26 @@ async function shoot(name, { path: urlPath, theme, seeded, width = 1440, height 
       if (theme) localStorage.setItem('yliw-theme', JSON.stringify({ theme, custom: {} }));
       else localStorage.removeItem('yliw-theme');
     },
-    { data: seed, theme, seeded }
+    { data, theme, seeded }
   );
 
   await page.goto(`${BASE}${urlPath}`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(900); // let the webfonts settle before capture
+  if (prepare) await prepare(page);
 
   const file = `${OUT}/${name}.png`;
-  if (clipTo) {
+  if (clipWeeks) {
+    // A close-up of part of the grid, from one week's square to another's.
+    // boundingBox is relative to the viewport, clip to the page: line them up.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const [from, to] = await Promise.all(clipWeeks.map(week => page.locator(`#week-${week}`).boundingBox()));
+    const pad = 4; // the gap between squares, so no neighbour is cut in half
+    await page.screenshot({
+      path: file,
+      fullPage: true,
+      clip: { x: from.x - pad, y: from.y - pad, width: to.x + to.width - from.x + pad * 2, height: to.y + to.height - from.y + pad * 2 },
+    });
+  } else if (clipTo) {
     // Scope to the poster card so the surrounding app chrome is excluded.
     await page.locator(clipTo).first().screenshot({ path: file });
   } else {
@@ -97,6 +122,41 @@ await shoot('events', { path: '/', seeded: true, fullPage: false });
 await shoot('calendar', { path: '/calendar.html', seeded: true });
 await shoot('poster', { path: '/calendar.html', seeded: true, clipTo: '.life-calendar-container' });
 await shoot('poster-dark', { path: '/calendar.html', seeded: true, theme: 'dark', clipTo: '.life-calendar-container' });
+
+
+// The week bar over the calendar, with a year open and a note written.
+await shoot('year', {
+  path: '/calendar.html', seeded: true, width: 1120, height: 900, fullPage: false,
+  prepare: async page => {
+    await page.locator(`#week-${29 * 52 + 15}`).click(); // the wedding
+    await page.getByRole('button', { name: 'Year', exact: true }).click();
+    await page.getByLabel(/note/i).first().fill('Rain until noon, then the whole street came out to dance.');
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+  },
+});
+
+// Sam's link is made on Sam's calendar, the way a real one would be.
+let samsLink;
+{
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.addInitScript(data => localStorage.setItem('yliw-user-data', JSON.stringify(data)), sam);
+  await page.goto(`${BASE}/calendar.html`);
+  await page.getByRole('button', { name: 'Create link' }).click();
+  samsLink = await page.getByLabel('Share link', { exact: true }).inputValue();
+  await ctx.close();
+}
+// Close up, because the split squares are too small to see on the whole poster.
+await shoot('compare', {
+  path: '/calendar.html', seeded: true, scale: 4, clipWeeks: [19 * 52 + 1, 36 * 52 + 22],
+  prepare: async page => {
+    await page.getByLabel('Link to compare').fill(samsLink);
+    await page.getByRole('button', { name: 'Compare', exact: true }).click();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+  },
+});
 
 await browser.close();
 console.log(`captured ${shots.length}: ${shots.join(', ')}`);
