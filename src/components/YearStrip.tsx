@@ -20,7 +20,7 @@ const monthFormat = new Intl.DateTimeFormat(undefined, { month: 'short' });
  * weeks, about a season each, with every month named on its first week.
  */
 export default function YearStrip({ weeks, birthDate, selected, onSelect }: YearStripProps) {
-  const milestones = [...new Map(weeks.flatMap(w => w.events).map(e => [e.id, e])).values()].sort(
+  const milestones = [...new Map(weeks.flatMap(w => [...w.events, ...(w.others ?? [])]).map(e => [e.id, e])).values()].sort(
     (a, b) => a.startDate.getTime() - b.startDate.getTime()
   );
 
@@ -46,11 +46,14 @@ export default function YearStrip({ weeks, birthDate, selected, onSelect }: Year
               // The Previous and Next week buttons do this from the keyboard
               // without 52 more stops.
               tabIndex={-1}
-              aria-label={`Week ${week.weekNumber.toLocaleString()}${week.event ? `, ${week.event.title}` : ''}`}
+              aria-label={`Week ${week.weekNumber.toLocaleString()}${[...week.events, ...(week.others ?? [])].map(e => `, ${e.title}`).join('')}`}
               aria-pressed={isSelected}
               className="relative h-7 rounded-[3px] flex items-center justify-center overflow-hidden text-[8px] font-mono"
               style={{
-                background,
+                backgroundColor: background,
+                backgroundImage: week.others
+                  ? `linear-gradient(135deg, transparent 50%, ${week.others[0].color} 50%)`
+                  : undefined,
                 color: onDark ? '#ffffff' : week.isPast ? 'var(--paper)' : 'var(--muted)',
                 outline: isSelected ? '2px solid var(--accent)' : undefined,
                 outlineOffset: 1,

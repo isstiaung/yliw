@@ -41,7 +41,7 @@ const messageFor = (error: unknown) =>
 export default function SharedCalendar() {
   const hash = useSyncExternalStore(subscribeHash, readHash, readServerHash);
   const fragment = hash === null ? null : parseFragment(hash);
-  const { setUserData } = useLifeData();
+  const { state, setUserData, setComparison } = useLifeData();
   const router = useRouter();
 
   // Keyed by hash so a result never outlives the link it came from.
@@ -90,6 +90,11 @@ export default function SharedCalendar() {
     router.push('/calendar');
   };
 
+  const compareWithMine = (data: UserData) => {
+    setComparison(data);
+    router.push('/calendar');
+  };
+
   let view: ViewState;
   if (hash === null) view = { kind: 'loading' };
   else if (!fragment) view = { kind: 'error', message: 'This link does not contain a calendar.' };
@@ -105,8 +110,8 @@ export default function SharedCalendar() {
       <LifeGrid
         sharedData={view.data}
         banner={
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="text-sm text-[var(--muted)] truncate">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+            <span className="text-sm text-[var(--muted)]">
               Viewing a shared calendar
             </span>
             <button
@@ -115,6 +120,14 @@ export default function SharedCalendar() {
             >
               Save a copy as mine
             </button>
+            {state.userData && (
+              <button
+                onClick={() => compareWithMine(view.data)}
+                className="text-sm text-[var(--accent)] hover:underline whitespace-nowrap"
+              >
+                Compare with mine
+              </button>
+            )}
           </div>
         }
       />

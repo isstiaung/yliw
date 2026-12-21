@@ -257,3 +257,19 @@ describe('milestone icons', () => {
     expect(svgFor(makeUser())).not.toContain('<defs>');
   });
 });
+
+describe('a compared calendar', () => {
+  it('draws the other person in the lower corner of the square', () => {
+    const user = makeUser({ endAge: 10 });
+    const weeks = generateWeekData(user.birthDate, user.endAge, []);
+    weeks[3] = {
+      ...weeks[3],
+      others: [{
+        id: 'o', title: 'Sam: Moved', startDate: birthDate, endDate: birthDate, color: '#33718f', icon: 'Home',
+        startWeekNumber: 4, endWeekNumber: 4,
+      }],
+    };
+    const svg = buildPosterSvg({ userData: user, weekData: weeks });
+    expect(svg.match(/<path [^>]*fill="#33718f"/g)).toHaveLength(1);
+  });
+});

@@ -273,6 +273,12 @@ export function buildPosterSvg({ userData, weekData, palette = FALLBACK, legend:
     parts.push(
       `<rect x="${x}" y="${y}" width="${box}" height="${box}" rx="2" fill="${escapeXml(fill)}" stroke="${escapeXml(stroke)}" stroke-width="1"/>`
     );
+    const other = week.others?.[0];
+    if (other) {
+      parts.push(
+        `<path d="M${x + box} ${y}V${y + box}H${x}Z" fill="${escapeXml(other.color)}"/>`
+      );
+    }
     const iconId = week.event && iconIds.get(week.event.icon);
     if (iconId) {
       parts.push(

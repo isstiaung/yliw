@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useReducer, useEffect, useMemo, useRef, ReactNode } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { UserData, LifeEvent, AppPhase } from '@/types';
 import {
   readStoredText,
@@ -197,6 +197,9 @@ interface LifeDataContextType {
   restoreEvent: (event: LifeEvent) => void;
   setNote: (weekNumber: number, text: string) => void;
   clearData: () => void;
+  /** Another person's calendar, laid over this one. In memory only. */
+  comparison: UserData | null;
+  setComparison: (other: UserData | null) => void;
   discardDamaged: () => void;
 }
 
@@ -204,6 +207,8 @@ const LifeDataContext = createContext<LifeDataContextType | undefined>(undefined
 
 export function LifeDataProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(lifeDataReducer, initialState);
+
+  const [comparison, setComparison] = useState<UserData | null>(null);
 
   /** The stored text this tab last read or wrote; anything else is news. */
   const lastSeen = useRef<string | null>(null);
@@ -284,6 +289,7 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
     // has to be cleared here or the calendar comes back on the next load.
     clearUserData();
     clearBackupRecord();
+    setComparison(null);
     lastSeen.current = null;
     dispatch({ type: 'CLEAR_DATA' });
   };
@@ -315,6 +321,8 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
         restoreEvent,
         setNote,
         clearData,
+        comparison,
+        setComparison,
         discardDamaged,
       }}
     >

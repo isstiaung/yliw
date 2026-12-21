@@ -36,6 +36,8 @@ export interface WeekData {
   event?: LifeEvent;
   /** Every event covering this week, owner first. */
   events: LifeEvent[];
+  /** Someone else's events here, when two calendars are compared, owner first. */
+  others?: LifeEvent[];
   /** The user's note on this week. */
   note?: string;
 }

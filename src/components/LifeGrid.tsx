@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLifeData } from '@/contexts/LifeDataContext';
-import { formatEventDates, generateWeekData, getAgeFromWeek, getWeekDate, isLabelledAge, resolveOngoing, summarizeWeeks } from '@/utils/dateCalculations';
+import { formatEventDates, generateWeekData, getAgeFromWeek, getWeekDate, isLabelledAge, overlayEvents, resolveOngoing, summarizeWeeks, weeksTogether } from '@/utils/dateCalculations';
 import WeekBox from './WeekBox';
 import WeekBar from './WeekBar';
 import MilestoneDialog from './MilestoneDialog';
@@ -12,6 +12,7 @@ import PrintControls from './PrintControls';
 import MilestoneViewControls from './MilestoneViewControls';
 import ExportControls from './ExportControls';
 import DataControls from './DataControls';
+import CompareControls, { CompareBy } from './CompareControls';
 import ShareControls from './ShareControls';
 import ThemeControls from './ThemeControls';
 import Logo from './Logo';
@@ -35,7 +36,7 @@ interface LifeGridProps {
 }
 
 export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
-  const { state, clearData, setNote } = useLifeData();
+  const { state, clearData, setNote, comparison, setComparison } = useLifeData();
   const router = useRouter();
   const readOnly = sharedData !== undefined;
   const today = useToday();
@@ -53,7 +54,7 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
   const shown = useMemo(() => applyView(userData?.events ?? [], view), [userData, view]);
 
   // Up to ~4,700 cells — only regenerate when the underlying data changes
-  const weekData = useMemo(
+  const ownWeeks = useMemo(
     () =>
       userData
         ? generateWeekData(
@@ -65,6 +66,28 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
           )
         : [],
     [userData, shown, today]
+  );
+
+  // Their titles carry their name from here on, so that every place that lists
+  // a week's milestones says whose they are.
+  const [compareBy, setCompareBy] = useState<CompareBy>('date');
+  const other = readOnly ? null : comparison;
+  const otherShown = useMemo(() => {
+    if (!other) return [];
+    const [firstName] = other.name.trim().split(/\s+/);
+    return applyView(resolveOngoing(other.birthDate, other.events, today), view).map(event => ({
+      ...event,
+      id: `other-${event.id}`,
+      title: `${firstName}: ${event.title}`,
+    }));
+  }, [other, view, today]);
+
+  const weekData = useMemo(
+    () =>
+      other && userData
+        ? overlayEvents(ownWeeks, compareBy === 'date' ? userData.birthDate : other.birthDate, otherShown)
+        : ownWeeks,
+    [ownWeeks, other, otherShown, compareBy, userData]
   );
 
   const weekLookup = useMemo(
@@ -248,7 +271,8 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
 
   const { lived: weeksLived, remaining: weeksRemaining, percentLived: pctLived } = summarizeWeeks(weekData);
 
-  const legend = legendFor(shown, view.byCategory);
+  // By category, both people's milestones share the same colours.
+  const legend = legendFor([...shown, ...otherShown], view.byCategory);
 
   const stats = [
     { label: 'Weeks lived', value: weeksLived.toLocaleString() },
@@ -290,7 +314,7 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
               </button>
             </div>
             )}
-            <div className="text-xs font-mono text-[var(--muted)]">
+            <div className="hidden sm:block flex-shrink-0 text-xs font-mono text-[var(--muted)]">
               {userData.events.length} milestone{userData.events.length === 1 ? '' : 's'} · {weekData.length.toLocaleString()} weeks
             </div>
           </div>
@@ -520,6 +544,15 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
               )}
               <PrintControls years={userData.endAge} />
               <ExportControls userData={{ ...userData, events: shown }} events={userData.events} legend={legend} weekData={weekData} />
+              {!readOnly && (
+                <CompareControls
+                  other={other}
+                  by={compareBy}
+                  sharedWeeks={other ? weeksTogether(userData.birthDate, other.birthDate, today) : 0}
+                  onCompare={setComparison}
+                  onBy={setCompareBy}
+                />
+              )}
               {!readOnly && <ShareControls userData={userData} />}
               {!readOnly && <DataControls />}
 

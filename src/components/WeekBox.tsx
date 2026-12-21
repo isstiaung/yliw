@@ -54,6 +54,9 @@ function WeekBox({ weekData, className = '' }: WeekBoxProps) {
     borderColor = event.color;
   }
 
+  // Someone else's milestone takes the lower corner, so both stay visible.
+  const other = weekData.others?.[0];
+
   return (
     <div
       className={`week-box relative ${className}`}
@@ -64,13 +67,14 @@ function WeekBox({ weekData, className = '' }: WeekBoxProps) {
         weekData.weekNumber,
         getAgeFromWeek(weekData.weekNumber),
         isCurrent ? 'current' : isPast ? 'past' : 'future',
-        weekData.events.map(e => e.title),
+        [...weekData.events, ...(weekData.others ?? [])].map(e => e.title),
         weekData.note !== undefined
       )}
       style={{
         '--bg-color': backgroundColor,
         '--border-color': borderColor,
         backgroundColor: backgroundColor,
+        backgroundImage: other ? `linear-gradient(135deg, transparent 50%, ${other.color} 50%)` : undefined,
         borderColor: borderColor,
         width: 'var(--week-size, 10px)',
         height: 'var(--week-size, 10px)',

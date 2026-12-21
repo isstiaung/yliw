@@ -91,6 +91,12 @@ export default function WeekBar({ ref, week, birthDate, total, onMove, onClose, 
               <span key={event.id} className={chipClass}>{label}</span>
             );
           })}
+          {week.others?.map(event => (
+            <span key={event.id} className="flex items-center gap-2 max-w-60 px-2.5 py-1.5 text-sm text-[var(--muted)]">
+              <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: event.color }} />
+              <span className="truncate">{event.title}</span>
+            </span>
+          ))}
           {onAdd && (
             <button
               onClick={onAdd}

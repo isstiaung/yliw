@@ -17,6 +17,8 @@ import {
   formatWeekRange,
   formatEventDates,
   resolveOngoing,
+  overlayEvents,
+  weeksTogether,
 } from './dateCalculations';
 import { LifeEvent } from '@/types';
 
@@ -350,5 +352,23 @@ describe('ongoing milestones', () => {
   it('are shown as running to the present', () => {
     expect(formatEventDates(event())).toMatch(/ – present$/);
     expect(formatEventDates(event({ ongoing: undefined }))).not.toMatch(/present/);
+  });
+});
+
+describe('comparing two lives', () => {
+  const mine = parseLocalDate('1990-03-12');
+  const theirs = parseLocalDate('1992-03-12');
+  const weeks = generateWeekData(mine, 90, [], parseLocalDate('2026-09-30'));
+  const born = event('1992-03-12', '1992-03-12', '1992-03-12');
+  const found = (anchor: Date) => overlayEvents(weeks, anchor, [born]).filter(w => w.others).map(w => w.weekNumber);
+
+  it('lines events up by date or by age', () => {
+    expect(found(mine)).toEqual([2 * 52 + 1]);
+    expect(found(theirs)).toEqual([1]);
+  });
+
+  it('counts the weeks both have been alive, from the later birth', () => {
+    expect(weeksTogether(mine, theirs, parseLocalDate('1992-03-26'))).toBe(2);
+    expect(weeksTogether(theirs, mine, parseLocalDate('1992-03-01'))).toBe(0);
   });
 });
