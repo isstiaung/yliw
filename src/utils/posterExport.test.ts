@@ -12,6 +12,7 @@ function makeUser(overrides: Partial<UserData> = {}): UserData {
     endAge: 90,
     quote: '',
     events: [],
+    notes: {},
     ...overrides,
   };
 }

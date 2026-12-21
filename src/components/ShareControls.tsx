@@ -12,18 +12,20 @@ import { FaCopy, FaLink, FaLock } from 'react-icons/fa';
  */
 export default function ShareControls({ userData, className = '' }: { userData: UserData; className?: string }) {
   const [protect, setProtect] = useState(false);
+  const [includeNotes, setIncludeNotes] = useState(false);
   const [passphrase, setPassphrase] = useState('');
   const [link, setLink] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const noteCount = Object.keys(userData.notes).length;
   const tooShort = protect && passphrase.length < 8;
 
   const create = async () => {
     setBusy(true);
     setStatus(null);
     try {
-      const fragment = await encodeShareFragment(userData, protect ? passphrase : undefined);
+      const fragment = await encodeShareFragment(userData, protect ? passphrase : undefined, { includeNotes });
       setLink(`${window.location.origin}/view#${fragment}`);
     } catch {
       setStatus('Could not create a link in this browser.');
@@ -66,6 +68,20 @@ export default function ShareControls({ userData, className = '' }: { userData: 
         />
         Protect with a passphrase
       </label>
+
+      {noteCount > 0 && (
+        <label className="flex items-center gap-2 text-sm text-[var(--ink)] mb-3">
+          <input
+            type="checkbox"
+            checked={includeNotes}
+            onChange={e => {
+              setIncludeNotes(e.target.checked);
+              reset();
+            }}
+          />
+          Include my week notes ({noteCount})
+        </label>
+      )}
 
       {protect && (
         <div className="mb-3">
@@ -110,7 +126,7 @@ export default function ShareControls({ userData, className = '' }: { userData: 
       <p className="mt-3 text-xs text-[var(--muted)]/80">
         {protect
           ? 'The link is encrypted. Send the passphrase separately — without it the link cannot be opened, and it cannot be recovered.'
-          : 'Anyone with this link can see your name, birth date and milestones. Nothing is uploaded: the calendar lives inside the link itself.'}
+          : `Anyone with this link can see your name, birth date and milestones${includeNotes ? ', and your week notes' : ''}. Nothing is uploaded: the calendar lives inside the link itself.`}
       </p>
 
       {status && (

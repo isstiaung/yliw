@@ -80,10 +80,11 @@ export function describeWeek(
   weekNumber: number,
   age: number,
   state: 'past' | 'current' | 'future',
-  eventTitles: string[] = []
+  eventTitles: string[] = [],
+  hasNote = false
 ): string {
   const stateLabel =
     state === 'current' ? 'this week' : state === 'past' ? 'lived' : 'not yet lived';
-  const suffix = eventTitles.length ? `, ${eventTitles.join(' and ')}` : '';
+  const suffix = (eventTitles.length ? `, ${eventTitles.join(' and ')}` : '') + (hasNote ? ', has a note' : '');
   return `Week ${weekNumber.toLocaleString()}, age ${age}, ${stateLabel}${suffix}`;
 }

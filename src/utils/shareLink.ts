@@ -35,6 +35,8 @@ interface SharePayload {
   a: number;
   q?: string;
   e: SharedEvent[];
+  /** Week notes by day. Personal, so only there if the sender asked for it. */
+  w?: Record<string, string>;
 }
 
 export class ShareLinkError extends Error {}
@@ -100,7 +102,7 @@ async function decompress(bytes: Uint8Array) {
 /* ---- payload ------------------------------------------------------------ */
 
 /** Only what the calendar needs: no ids, no week numbers — both are derived. */
-export function toPayload(user: UserData): SharePayload {
+export function toPayload(user: UserData, includeNotes = false): SharePayload {
   return {
     v: VERSION,
     n: user.name,
@@ -112,6 +114,7 @@ export function toPayload(user: UserData): SharePayload {
       const end = formatDateForInput(ev.endDate);
       return ev.ongoing ? [ev.title, start, end, ev.color, ev.icon, 1] : [ev.title, start, end, ev.color, ev.icon];
     }),
+    ...(includeNotes && Object.keys(user.notes).length > 0 ? { w: user.notes } : {}),
   };
 }
 
@@ -167,6 +170,7 @@ export function fromPayload(raw: unknown): UserData {
     birthDate: day(p.b),
     endAge: p.a,
     quote: typeof p.q === 'string' ? p.q : '',
+    notes: p.w,
     events: rows.map((ev, i) =>
       ev ? { id: ids[i], title: ev[0], startDate: day(ev[1]), endDate: day(ev[2]), color: ev[3], icon: ev[4], ongoing: ev[5] === 1 } : null
     ),
@@ -193,8 +197,12 @@ async function deriveKey(passphrase: string, salt: Uint8Array): Promise<CryptoKe
 /* ---- public API --------------------------------------------------------- */
 
 /** Build the fragment (without the leading #). */
-export async function encodeShareFragment(user: UserData, passphrase?: string): Promise<string> {
-  const packed = await compress(new TextEncoder().encode(JSON.stringify(toPayload(user))));
+export async function encodeShareFragment(
+  user: UserData,
+  passphrase?: string,
+  { includeNotes = false }: { includeNotes?: boolean } = {}
+): Promise<string> {
+  const packed = await compress(new TextEncoder().encode(JSON.stringify(toPayload(user, includeNotes))));
   if (!passphrase) return `s=${toBase64Url(packed)}`;
 
   const salt = crypto.getRandomValues(new Uint8Array(16));

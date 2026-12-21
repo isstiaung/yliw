@@ -8,13 +8,13 @@ import { exportUserData } from './localStorage';
  */
 
 const BACKUP_KEY = 'yliw-backup';
-/** Suggest a backup once this many milestones are not in one. */
+/** Suggest a backup once this many milestones or notes are not in one. */
 export const REMIND_AFTER = 3;
 
 export interface BackupRecord {
   /** Day of the last backup, or null if the reminder was only put off. */
   savedOn: string | null;
-  /** Milestones that were backed up, or that the user chose not to be reminded about. */
+  /** Milestones, and days with notes, that were backed up, or that the user chose not to be reminded about. */
   ids: string[];
 }
 
@@ -39,13 +39,19 @@ function save(record: BackupRecord): BackupRecord {
   return record;
 }
 
+/** Everything typed in by hand, one key each. */
+const keysOf = ({ events, notes }: UserData): string[] => [
+  ...events.map(e => e.id),
+  ...Object.keys(notes).map(day => `note:${day}`),
+];
+
 /** Record that a file holding this calendar exists. */
 export const markBackedUp = (userData: UserData, now: Date = new Date()): BackupRecord =>
-  save({ savedOn: now.toISOString(), ids: userData.events.map(e => e.id) });
+  save({ savedOn: now.toISOString(), ids: keysOf(userData) });
 
 /** Not now: ask again only once there are enough new milestones on top of these. */
 export const snoozeBackup = (userData: UserData): BackupRecord =>
-  save({ ...loadBackupRecord(), ids: userData.events.map(e => e.id) });
+  save({ ...loadBackupRecord(), ids: keysOf(userData) });
 
 export function clearBackupRecord(): void {
   try {
@@ -57,7 +63,7 @@ export function clearBackupRecord(): void {
 
 export function countNotBackedUp(userData: UserData, record: BackupRecord): number {
   const known = new Set(record.ids);
-  return userData.events.filter(e => !known.has(e.id)).length;
+  return keysOf(userData).filter(key => !known.has(key)).length;
 }
 
 export function downloadBackup(userData: UserData): BackupRecord {

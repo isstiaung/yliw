@@ -68,6 +68,9 @@ export default function WeekTooltip({ target, birthDate }: { target: TooltipTarg
             {event.title}
           </div>
         ))}
+        {week.note && (
+          <div className="mt-1 max-w-48 whitespace-pre-line text-left line-clamp-3">{week.note}</div>
+        )}
       </div>
       <div
         ref={arrowRef}

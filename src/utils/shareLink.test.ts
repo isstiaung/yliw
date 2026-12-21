@@ -11,6 +11,7 @@ const user = (): UserData => ({
   birthDate: parseLocalDate('1990-03-12'),
   endAge: 90,
   quote: 'Memento mori',
+  notes: { '2019-06-17': 'Rained all day' },
   events: [
     ['University', '2008-09-15', '2012-06-10', '#33718f', 'Graduation'],
     ['Wedding', '2019-06-17', '2019-06-23', '#a63d2f', 'Marriage'],
@@ -193,5 +194,15 @@ describe('ongoing milestones in links', () => {
     const [monday, tuesday] = [await share('2026-09-28'), await share('2026-09-29')];
     expect(monday.ongoing).toBe(true);
     expect(tuesday.id).toBe(monday.id);
+  });
+});
+
+describe('week notes in links', () => {
+  const open = async (includeNotes?: boolean) =>
+    decodeShareFragment(parseFragment(await encodeShareFragment(user(), undefined, { includeNotes }))!);
+
+  it('are left out unless asked for', async () => {
+    expect((await open()).notes).toEqual({});
+    expect((await open(true)).notes).toEqual(user().notes);
   });
 });

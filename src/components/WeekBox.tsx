@@ -64,7 +64,8 @@ function WeekBox({ weekData, className = '' }: WeekBoxProps) {
         weekData.weekNumber,
         getAgeFromWeek(weekData.weekNumber),
         isCurrent ? 'current' : isPast ? 'past' : 'future',
-        weekData.events.map(e => e.title)
+        weekData.events.map(e => e.title),
+        weekData.note !== undefined
       )}
       style={{
         '--bg-color': backgroundColor,
@@ -90,6 +91,14 @@ function WeekBox({ weekData, className = '' }: WeekBoxProps) {
             }}
           />
         </div>
+      )}
+
+      {/* A folded corner for a note. Not printed: notes stay off the poster. */}
+      {weekData.note !== undefined && (
+        <div
+          className="print-hide absolute right-0 top-0 h-[45%] w-[45%] bg-[var(--accent)]"
+          style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%)', boxShadow: '0 0 0 1px var(--paper)' }}
+        />
       )}
 
       {/* Current week indicator */}

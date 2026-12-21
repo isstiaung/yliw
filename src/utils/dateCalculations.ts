@@ -195,7 +195,8 @@ export function generateWeekData(
   birthDate: Date,
   endAge: number,
   events: LifeEvent[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  notes?: Map<number, string>
 ): WeekData[] {
   const totalWeeks = calculateTotalWeeks(endAge);
   const currentWeek = calculateWeekNumber(birthDate, now);
@@ -232,6 +233,7 @@ export function generateWeekData(
       isCurrent: weekNumber === currentWeek,
       event: weekEvents[0],
       events: weekEvents,
+      note: notes?.get(weekNumber),
     });
   }
 

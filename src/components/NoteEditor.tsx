@@ -1,0 +1,53 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import { MAX_NOTE_LENGTH } from '@/utils/notes';
+
+interface NoteEditorProps {
+  initial: string;
+  onSave: (text: string) => void;
+}
+
+/**
+ * The note for one week. Give it a `key` per week. Saving on every keystroke
+ * would redraw 4,680 squares each time, so it saves when it loses focus, when
+ * it goes away (Escape, or moving to another week), and when the page is hidden.
+ */
+export default function NoteEditor({ initial, onSave }: NoteEditorProps) {
+  const [text, setText] = useState(initial);
+  const latest = useRef({ text: initial, saved: initial, onSave });
+
+  useEffect(() => {
+    latest.current.text = text;
+    latest.current.onSave = onSave;
+  }, [text, onSave]);
+
+  const [flush] = useState(() => () => {
+    const { text: current, saved, onSave: save } = latest.current;
+    if (current.trim() === saved.trim()) return;
+    latest.current.saved = current;
+    save(current);
+  });
+
+  useEffect(() => {
+    document.addEventListener('visibilitychange', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', flush);
+      flush();
+    };
+  }, [flush]);
+
+  return (
+    <textarea
+      aria-label="Note for this week"
+      value={text}
+      onChange={e => setText(e.target.value)}
+      onBlur={flush}
+      rows={2}
+      // A longer joined note stays whole; the limit is for typing.
+      maxLength={Math.max(MAX_NOTE_LENGTH, initial.length)}
+      placeholder="Add a note: what happened this week?"
+      className="w-full resize-none rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-2 text-base sm:text-sm text-[var(--ink)] placeholder:text-[var(--muted)]/70 outline-none focus:border-[var(--accent)]"
+    />
+  );
+}

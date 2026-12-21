@@ -12,7 +12,7 @@ beforeEach(() => {
   });
 });
 
-const calendar = (...ids: string[]) => ({ name: 'A', events: ids.map(id => ({ id })) }) as unknown as UserData;
+const calendar = (...ids: string[]) => ({ name: 'A', events: ids.map(id => ({ id })), notes: {} }) as unknown as UserData;
 
 describe('backup record', () => {
   it('counts every milestone before the first backup', () => {
@@ -22,6 +22,12 @@ describe('backup record', () => {
   it('counts only what was added since the last one', () => {
     markBackedUp(calendar('a', 'b'));
     expect(countNotBackedUp(calendar('b', 'c'), loadBackupRecord())).toBe(1);
+  });
+
+  it('counts notes too', () => {
+    markBackedUp(calendar('a'));
+    const noted = { ...calendar('a'), notes: { '2026-03-12': 'x' } };
+    expect(countNotBackedUp(noted, loadBackupRecord())).toBe(1);
   });
 
   it('putting it off resets the count without claiming a backup', () => {

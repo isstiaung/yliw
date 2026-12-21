@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLifeData } from '@/contexts/LifeDataContext';
-import { formatEventDates, generateWeekData, getWeekDate, isLabelledAge, resolveOngoing, summarizeWeeks } from '@/utils/dateCalculations';
+import { formatEventDates, generateWeekData, getAgeFromWeek, getWeekDate, isLabelledAge, resolveOngoing, summarizeWeeks } from '@/utils/dateCalculations';
 import WeekBox from './WeekBox';
 import WeekBar from './WeekBar';
 import MilestoneDialog from './MilestoneDialog';
@@ -15,6 +15,7 @@ import ShareControls from './ShareControls';
 import ThemeControls from './ThemeControls';
 import Logo from './Logo';
 import { FaArrowLeft, FaEdit, FaRedo } from 'react-icons/fa';
+import { notesByWeek } from '@/utils/notes';
 import { useToday } from '@/utils/useToday';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
@@ -32,7 +33,7 @@ interface LifeGridProps {
 }
 
 export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
-  const { state, clearData } = useLifeData();
+  const { state, clearData, setNote } = useLifeData();
   const router = useRouter();
   const readOnly = sharedData !== undefined;
   const today = useToday();
@@ -48,7 +49,13 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
   const weekData = useMemo(
     () =>
       userData
-        ? generateWeekData(userData.birthDate, userData.endAge, userData.events, today)
+        ? generateWeekData(
+            userData.birthDate,
+            userData.endAge,
+            userData.events,
+            today,
+            notesByWeek(userData.birthDate, userData.notes)
+          )
         : [],
     [userData, today]
   );
@@ -488,6 +495,8 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
                   onClose={closeBar}
                   onAdd={readOnly ? undefined : () => setDialog({ day: getWeekDate(userData.birthDate, selected.weekNumber) })}
                   onEdit={readOnly ? undefined : event => setDialog({ event })}
+                  year={weekRows[getAgeFromWeek(selected.weekNumber)]}
+                  onNote={readOnly ? undefined : text => setNote(selected.weekNumber, text)}
                 />
               </div>
             )}
