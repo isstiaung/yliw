@@ -11,6 +11,7 @@ import {
   discardDamagedData,
   DamagedData,
 } from '@/utils/localStorage';
+import { clearBackupRecord } from '@/utils/backup';
 import { useToday } from '@/utils/useToday';
 import { mapDateRangeToWeeks, resolveOngoing } from '@/utils/dateCalculations';
 
@@ -268,6 +269,7 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
     // The save effect only ever writes, and skips a null calendar, so storage
     // has to be cleared here or the calendar comes back on the next load.
     clearUserData();
+    clearBackupRecord();
     lastSeen.current = null;
     dispatch({ type: 'CLEAR_DATA' });
   };

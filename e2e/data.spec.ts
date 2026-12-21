@@ -192,3 +192,15 @@ test('a deleted milestone can be brought back', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'University' })).toBeVisible();
   expect(JSON.parse((await stored(page))!).events).toHaveLength(3);
 });
+
+test('suggests a backup after a few milestones, and stops once there is one', async ({ page }) => {
+  await seedOnce(page);
+  await page.goto('/');
+  const reminder = page.getByText("3 milestones aren't backed up.");
+  await expect(reminder).toBeVisible();
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download backup' }).click()]);
+  expect(JSON.parse(await readFile((await file.path())!, 'utf8')).events).toHaveLength(3);
+  await expect(reminder).toHaveCount(0);
+  await page.goto('/calendar');
+  await expect(page.getByText(/Last backup: /)).toBeVisible();
+});

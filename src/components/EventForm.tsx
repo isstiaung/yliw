@@ -6,6 +6,7 @@ import { LifeEvent } from '@/types';
 import { formatEventDates } from '@/utils/dateCalculations';
 import { eventColors } from '@/utils/eventColors';
 import MilestoneDialog from './MilestoneDialog';
+import BackupReminder from './BackupReminder';
 import CsvImport from './CsvImport';
 import MilestoneIcon from './MilestoneIcon';
 import { FaPlus, FaEdit, FaTrash, FaEye } from 'react-icons/fa';
@@ -78,6 +79,8 @@ export default function EventForm() {
             <div className="h-5 w-px bg-[var(--line)] hidden sm:block" />
             <CsvImport />
           </div>
+
+          <BackupReminder userData={state.userData} />
 
           {state.userData.events.length > 0 ? (
             <div>

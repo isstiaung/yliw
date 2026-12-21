@@ -3,18 +3,18 @@
 import React, { useRef, useState } from 'react';
 import { FaDownload, FaUpload } from 'react-icons/fa';
 import { useLifeData } from '@/contexts/LifeDataContext';
-import { exportUserData, parseImport } from '@/utils/localStorage';
-import { downloadText } from '@/utils/download';
+import { parseImport } from '@/utils/localStorage';
+import { downloadBackup, loadBackupRecord, markBackedUp } from '@/utils/backup';
 
 export default function DataControls({ className = '' }: { className?: string }) {
   const { state, setUserData } = useLifeData();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [record, setRecord] = useState(loadBackupRecord);
   const [message, setMessage] = useState<string | null>(null);
 
   const handleExport = () => {
     if (!state.userData) return;
-    const safeName = (state.userData.name || 'life').toLowerCase().replace(/\s+/g, '-');
-    downloadText(exportUserData(state.userData), 'application/json', `${safeName}-in-weeks.json`);
+    setRecord(downloadBackup(state.userData));
   };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -41,6 +41,7 @@ export default function DataControls({ className = '' }: { className?: string })
       return;
     }
     setUserData(userData);
+    setRecord(markBackedUp(userData)); // the file it came from is the backup
     setMessage('Imported successfully.');
   };
 
@@ -76,7 +77,8 @@ export default function DataControls({ className = '' }: { className?: string })
         <p role="status" className="mt-3 text-xs text-[var(--muted)]">{message}</p>
       )}
       <p className="mt-3 text-xs text-[var(--muted)]/70">
-        Back up your calendar or move it between devices.
+        Back up your calendar or move it between devices.{' '}
+        {record.savedOn ? `Last backup: ${new Date(record.savedOn).toLocaleDateString()}.` : 'No backup yet.'}
       </p>
     </div>
   );
