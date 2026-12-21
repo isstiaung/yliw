@@ -1,7 +1,9 @@
 import { UserData, LifeEvent } from '@/types';
 import { formatDateForInput, mapDateRangeToWeeks, parseStrictDate } from '@/utils/dateCalculations';
 
-const STORAGE_KEY = 'yliw-user-data';
+export const STORAGE_KEY = 'yliw-user-data';
+/** The untouched original, kept when part of it could not be read. */
+const DAMAGED_KEY = 'yliw-damaged-data';
 
 /**
  * Dates are stored as calendar days, `YYYY-MM-DD`, not as instants. They used
@@ -42,23 +44,73 @@ export function serializeUserData(userData: UserData): SerializedUserData {
   };
 }
 
-export function saveUserData(userData: UserData): void {
+/** Returns false if the browser refused, for example because storage is full. */
+export function saveUserData(userData: UserData): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeUserData(userData)));
+    return true;
   } catch (error) {
     console.error('Failed to save user data:', error);
+    return false;
   }
 }
 
+/**
+ * The saved calendar. One unreadable milestone is left out rather than taking
+ * the whole calendar with it. Whenever anything is left out, the original text
+ * is set aside first, because the next save would overwrite it.
+ */
 export function loadUserData(): UserData | null {
+  let stored: string | null = null;
   try {
-    const serializedData = localStorage.getItem(STORAGE_KEY);
-    if (!serializedData) return null;
+    stored = localStorage.getItem(STORAGE_KEY);
+    if (!stored) return null;
 
-    return deserializeUserData(JSON.parse(serializedData));
+    const skipped: string[] = [];
+    const userData = deserializeUserData(JSON.parse(stored), title => skipped.push(title));
+    if (!userData || skipped.length > 0) keepDamagedData(stored);
+    return userData;
   } catch (error) {
     console.error('Failed to load user data:', error);
+    if (stored) keepDamagedData(stored);
     return null;
+  }
+}
+
+function keepDamagedData(text: string): void {
+  try {
+    localStorage.setItem(DAMAGED_KEY, text);
+  } catch (error) {
+    console.error('Failed to keep the original data:', error);
+  }
+}
+
+export interface DamagedData {
+  /** The original text, exactly as it was stored. */
+  text: string;
+  /** Milestones that were left out. Empty if none of it could be read. */
+  skipped: string[];
+}
+
+export function loadDamagedData(): DamagedData | null {
+  try {
+    const text = localStorage.getItem(DAMAGED_KEY);
+    if (!text) return null;
+    return { text, skipped: parseImport(text)?.skipped ?? [] };
+  } catch {
+    return null;
+  }
+}
+
+export function discardDamagedData(): void {
+  try {
+    // A calendar that could not be read at all is still in its usual place, and
+    // would be set aside again on the next load.
+    const text = localStorage.getItem(DAMAGED_KEY);
+    if (text !== null && localStorage.getItem(STORAGE_KEY) === text) localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(DAMAGED_KEY);
+  } catch (error) {
+    console.error('Failed to discard the original data:', error);
   }
 }
 
@@ -68,23 +120,26 @@ export function clearUserData(): void {
   } catch (error) {
     console.error('Failed to clear user data:', error);
   }
+  discardDamagedData();
 }
 
-export function exportUserData(): string {
-  const userData = loadUserData();
-  if (!userData) return '';
-
+export function exportUserData(userData: UserData): string {
   return JSON.stringify(serializeUserData(userData), null, 2);
 }
 
-export function importUserData(jsonString: string): UserData | null {
+export interface ImportResult {
+  userData: UserData;
+  /** Titles of milestones that could not be read and were left out. */
+  skipped: string[];
+}
+
+/** Read an exported file. Saves nothing: the caller asks before replacing. */
+export function parseImport(jsonString: string): ImportResult | null {
   try {
-    const userData = deserializeUserData(JSON.parse(jsonString));
-    if (!userData) return null;
-    saveUserData(userData);
-    return userData;
-  } catch (error) {
-    console.error('Failed to import user data:', error);
+    const skipped: string[] = [];
+    const userData = deserializeUserData(JSON.parse(jsonString), title => skipped.push(title));
+    return userData && { userData, skipped };
+  } catch {
     return null;
   }
 }
@@ -130,8 +185,12 @@ function parseStoredDate(value: string): Date | null {
  * hand-edited or from an older version, so nothing is trusted: dates are
  * checked, missing ids regenerated, and week numbers recomputed from the
  * dates rather than read from the file.
+ *
+ * With `onSkip`, a milestone that cannot be read is reported and left out.
+ * Without it, one bad milestone rejects everything, which is right for a share
+ * link: there it means the link is damaged.
  */
-export function deserializeUserData(data: unknown): UserData | null {
+export function deserializeUserData(data: unknown, onSkip?: (title: string) => void): UserData | null {
   if (typeof data !== 'object' || data === null) return null;
   const raw = data as Partial<SerializedUserData>;
 
@@ -146,15 +205,14 @@ export function deserializeUserData(data: unknown): UserData | null {
   const events: LifeEvent[] = [];
 
   for (const rawEvent of rawEvents) {
-    if (typeof rawEvent !== 'object' || rawEvent === null) return null;
-    const e = rawEvent as Partial<SerializedEvent>;
-    if (typeof e.title !== 'string' || typeof e.startDate !== 'string' || typeof e.endDate !== 'string') {
-      return null;
+    const e = (typeof rawEvent === 'object' && rawEvent !== null ? rawEvent : {}) as Partial<SerializedEvent>;
+    const startDate = typeof e.startDate === 'string' ? parseStoredDate(e.startDate) : null;
+    const endDate = typeof e.endDate === 'string' ? parseStoredDate(e.endDate) : null;
+    if (typeof e.title !== 'string' || !startDate || !endDate) {
+      if (!onSkip) return null;
+      onSkip(typeof e.title === 'string' && e.title ? e.title : 'Untitled');
+      continue;
     }
-
-    const startDate = parseStoredDate(e.startDate);
-    const endDate = parseStoredDate(e.endDate);
-    if (!startDate || !endDate) return null;
 
     const weekRange = mapDateRangeToWeeks(birthDate, startDate, endDate);
 

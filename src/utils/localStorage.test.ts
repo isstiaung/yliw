@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { saveUserData, loadUserData, clearUserData, exportUserData, importUserData } from './localStorage';
+import {
+  saveUserData, loadUserData, clearUserData, exportUserData, parseImport,
+  loadDamagedData, discardDamagedData, deserializeUserData,
+} from './localStorage';
 import { parseLocalDate, formatDateForInput, calculateWeekNumber } from './dateCalculations';
 import { UserData } from '@/types';
 
@@ -96,12 +99,58 @@ describe('deserialisation is defensive', () => {
     expect(loadUserData()?.quote).toBe('');
   });
 
-  it('rejects the whole file when one event is malformed', () => {
-    store({
-      name: 'A', birthDate: '1990-03-12T00:00:00.000Z', endAge: 90,
-      events: [{ title: 'ok', startDate: '2008-09-15T00:00:00.000Z', endDate: 'nope' }],
-    });
+  const oneBad = {
+    name: 'A', birthDate: '1990-03-12', endAge: 90,
+    events: [
+      { title: 'Good', startDate: '2008-09-15', endDate: '2008-09-15' },
+      { title: 'Broken', startDate: '2008-09-15', endDate: 'nope' },
+      null,
+    ],
+  };
+
+  it('leaves out an unreadable milestone and keeps the original', () => {
+    store(oneBad);
+    const loaded = loadUserData()!;
+    expect(loaded.events.map(e => e.title)).toEqual(['Good']);
+    saveUserData(loaded); // the app saves straight after loading
+    expect(loadDamagedData()).toEqual({ text: JSON.stringify(oneBad), skipped: ['Broken', 'Untitled'] });
+  });
+
+  it('keeps the original when none of it can be read', () => {
+    store('{not json');
     expect(loadUserData()).toBeNull();
+    saveUserData(sample());
+    expect(loadDamagedData()).toEqual({ text: '{not json', skipped: [] });
+  });
+
+  it('sets nothing aside when everything can be read', () => {
+    saveUserData(sample());
+    loadUserData();
+    expect(loadDamagedData()).toBeNull();
+  });
+
+  it('discards the original for good, without touching a readable calendar', () => {
+    store('{not json');
+    loadUserData();
+    discardDamagedData();
+    loadUserData();
+    expect(loadDamagedData()).toBeNull();
+
+    store(oneBad);
+    saveUserData(loadUserData()!);
+    discardDamagedData();
+    expect(loadUserData()?.name).toBe('A');
+  });
+
+  it('clearing everything clears the original too', () => {
+    store(oneBad);
+    loadUserData();
+    clearUserData();
+    expect(loadDamagedData()).toBeNull();
+  });
+
+  it('still rejects the whole of a share link when one milestone is malformed', () => {
+    expect(deserializeUserData(oneBad)).toBeNull();
   });
 
   it('generates an id for an event that has none', () => {
@@ -139,30 +188,29 @@ describe('deserialisation is defensive', () => {
 });
 
 describe('export / import', () => {
-  it('exports an empty string when there is nothing stored', () => {
-    expect(exportUserData()).toBe('');
-  });
-
   it('exports JSON that imports back to equivalent data', () => {
-    saveUserData(sample());
-    const json = exportUserData();
-    clearUserData();
+    const { userData, skipped } = parseImport(exportUserData(sample()))!;
+    expect(userData.name).toBe('Alex Rivera');
+    expect(formatDateForInput(userData.events[0].startDate)).toBe('2008-09-15');
+    expect(skipped).toEqual([]);
+  });
 
-    const imported = importUserData(json)!;
-    expect(imported.name).toBe('Alex Rivera');
-    expect(formatDateForInput(imported.events[0].startDate)).toBe('2008-09-15');
-    // Import persists as a side effect, so a fresh load sees it too.
+  it('saves nothing by itself, so the app can ask first', () => {
+    saveUserData(sample());
+    expect(parseImport(exportUserData({ ...sample(), name: 'Someone else' }))).not.toBeNull();
     expect(loadUserData()?.name).toBe('Alex Rivera');
   });
 
-  it('returns null for an invalid import without clobbering existing data', () => {
-    saveUserData(sample());
-    expect(importUserData('{"garbage":true}')).toBeNull();
-    expect(loadUserData()?.name).toBe('Alex Rivera');
+  it('returns null for a file that is not a calendar', () => {
+    expect(parseImport('{"garbage":true}')).toBeNull();
+    expect(parseImport('not json at all')).toBeNull();
   });
+});
 
-  it('returns null for malformed JSON on import', () => {
-    expect(importUserData('not json at all')).toBeNull();
+describe('when the browser refuses to save', () => {
+  it('reports it rather than throwing', () => {
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
+    expect(saveUserData(sample())).toBe(false);
   });
 });
 
@@ -215,8 +263,7 @@ describe('dates are calendar days, whatever the timezone', () => {
   });
 
   it('exports YYYY-MM-DD too', () => {
-    saveUserData(sample());
-    expect(JSON.parse(exportUserData()).birthDate).toBe('1990-03-12');
+    expect(JSON.parse(exportUserData(sample())).birthDate).toBe('1990-03-12');
   });
 
   it('reads a hand-edited YYYY-MM-DD as that day, even west of UTC', () => {
@@ -245,12 +292,9 @@ describe('dates are calendar days, whatever the timezone', () => {
   });
 
   it('round-trips an export from one timezone into another', () => {
-    const json = inTimezone('Australia/Sydney', () => {
-      saveUserData(sample());
-      return exportUserData();
-    });
+    const json = inTimezone('Australia/Sydney', () => exportUserData(sample()));
     inTimezone('America/Los_Angeles', () => {
-      const imported = importUserData(json)!;
+      const imported = parseImport(json)!.userData;
       expect(formatDateForInput(imported.birthDate)).toBe('1990-03-12');
       expect(formatDateForInput(imported.events[0].startDate)).toBe('2008-09-15');
     });

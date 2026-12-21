@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect, seed, stored, ALEX, TODAY, Page } from './fixtures';
 
 /** Seed once: seed() re-seeds on every load, which would hide whether data survives a reload. */
@@ -65,5 +66,57 @@ test.describe('editing your details', () => {
     await page.getByLabel('Your name').fill('Someone else');
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('heading', { name: "Alex Rivera's milestones" })).toBeVisible();
+  });
+});
+
+test('one unreadable milestone does not hide the calendar, and the original is kept', async ({ page }) => {
+  const broken = structuredClone(ALEX);
+  broken.events[2].startDate = 'nope';
+  await seedOnce(page, broken);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: "Alex Rivera's milestones" })).toBeVisible();
+  const notice = page.getByRole('alert').filter({ hasText: 'could not be read' });
+  await expect(notice).toContainText('left out: Wedding');
+
+  await page.reload(); // the notice outlives the save that followed the first load
+  const [file] = await Promise.all([page.waitForEvent('download'), notice.getByRole('button', { name: 'Download it' }).click()]);
+  expect(JSON.parse(await readFile((await file.path())!, 'utf8'))).toEqual(broken);
+
+  page.once('dialog', dialog => dialog.accept());
+  await notice.getByRole('button', { name: 'Discard it' }).click();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: "Alex Rivera's milestones" })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
+test('says so when the browser refuses to save', async ({ page }) => {
+  await seedOnce(page);
+  await page.goto('/');
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };
+  });
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByTitle('Delete event').first().click();
+  await expect(page.getByRole('alert').filter({ hasText: 'could not be saved' })).toBeVisible();
+});
+
+test.describe('importing JSON', () => {
+  const other = JSON.stringify({ name: 'Sam', birthDate: '1985-01-01', endAge: 90, quote: '', events: [] });
+  const pick = (page: Page) => page.locator('input[type="file"][accept*="json"]')
+    .setInputFiles({ name: 'sam.json', mimeType: 'application/json', buffer: Buffer.from(other) });
+
+  test('asks before replacing the calendar, and cancelling keeps it', async ({ calendar: page }) => {
+    let asked = '';
+    page.once('dialog', dialog => { asked = dialog.message(); dialog.dismiss(); });
+    await pick(page);
+    await expect.poll(() => asked).toContain("Replace your calendar with Sam's");
+    expect(JSON.parse((await stored(page))!).name).toBe('Alex Rivera');
+  });
+
+  test('replaces it once confirmed', async ({ calendar: page }) => {
+    page.once('dialog', dialog => dialog.accept());
+    await pick(page);
+    await expect(page.getByRole('heading', { name: "Sam's Life in Weeks" })).toBeVisible();
+    expect(JSON.parse((await stored(page))!).name).toBe('Sam');
   });
 });

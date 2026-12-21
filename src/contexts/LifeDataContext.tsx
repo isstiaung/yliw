@@ -2,7 +2,14 @@
 
 import React, { createContext, useContext, useReducer, useEffect, ReactNode } from 'react';
 import { UserData, LifeEvent, AppPhase } from '@/types';
-import { saveUserData, loadUserData, clearUserData } from '@/utils/localStorage';
+import {
+  saveUserData,
+  loadUserData,
+  clearUserData,
+  loadDamagedData,
+  discardDamagedData,
+  DamagedData,
+} from '@/utils/localStorage';
 import { mapDateRangeToWeeks } from '@/utils/dateCalculations';
 
 /** Everything the setup form edits: the calendar minus its milestones. */
@@ -12,6 +19,10 @@ interface LifeDataState {
   userData: UserData | null;
   currentPhase: AppPhase;
   isLoading: boolean;
+  /** The original of saved data that could not all be read, if there is one. */
+  damaged: DamagedData | null;
+  /** The browser refused the last save, so what is on screen is not stored. */
+  saveFailed: boolean;
 }
 
 type LifeDataAction =
@@ -21,7 +32,9 @@ type LifeDataAction =
   | { type: 'UPDATE_EVENT'; payload: LifeEvent }
   | { type: 'UPDATE_PROFILE'; payload: Profile }
   | { type: 'DELETE_EVENT'; payload: string }
-  | { type: 'LOAD_DATA'; payload: UserData | null }
+  | { type: 'LOAD_DATA'; payload: { userData: UserData | null; damaged: DamagedData | null } }
+  | { type: 'DISCARD_DAMAGED' }
+  | { type: 'SAVED'; payload: boolean }
   | { type: 'SET_LOADING'; payload: boolean }
   | { type: 'CLEAR_DATA' };
 
@@ -29,6 +42,8 @@ const initialState: LifeDataState = {
   userData: null,
   currentPhase: 'setup',
   isLoading: true,
+  damaged: null,
+  saveFailed: false,
 };
 
 function lifeDataReducer(state: LifeDataState, action: LifeDataAction): LifeDataState {
@@ -113,10 +128,15 @@ function lifeDataReducer(state: LifeDataState, action: LifeDataAction): LifeData
     case 'LOAD_DATA':
       return {
         ...state,
-        userData: action.payload,
-        currentPhase: action.payload ? 'events' : 'setup',
+        userData: action.payload.userData,
+        damaged: action.payload.damaged,
+        currentPhase: action.payload.userData ? 'events' : 'setup',
         isLoading: false,
       };
+    case 'DISCARD_DAMAGED':
+      return { ...state, damaged: null };
+    case 'SAVED':
+      return state.saveFailed === !action.payload ? state : { ...state, saveFailed: !action.payload };
     case 'SET_LOADING':
       return {
         ...state,
@@ -141,6 +161,7 @@ interface LifeDataContextType {
   updateProfile: (profile: Profile) => void;
   deleteEvent: (eventId: string) => void;
   clearData: () => void;
+  discardDamaged: () => void;
 }
 
 const LifeDataContext = createContext<LifeDataContextType | undefined>(undefined);
@@ -150,14 +171,14 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
 
   // Load data from localStorage on mount
   useEffect(() => {
-    const savedData = loadUserData();
-    dispatch({ type: 'LOAD_DATA', payload: savedData });
+    const userData = loadUserData(); // first: it is what sets damaged data aside
+    dispatch({ type: 'LOAD_DATA', payload: { userData, damaged: loadDamagedData() } });
   }, []);
 
   // Save data to localStorage whenever userData changes
   useEffect(() => {
     if (state.userData && !state.isLoading) {
-      saveUserData(state.userData);
+      dispatch({ type: 'SAVED', payload: saveUserData(state.userData) });
     }
   }, [state.userData, state.isLoading]);
 
@@ -192,6 +213,11 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'CLEAR_DATA' });
   };
 
+  const discardDamaged = () => {
+    discardDamagedData();
+    dispatch({ type: 'DISCARD_DAMAGED' });
+  };
+
   return (
     <LifeDataContext.Provider
       value={{
@@ -203,6 +229,7 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
         updateProfile,
         deleteEvent,
         clearData,
+        discardDamaged,
       }}
     >
       {children}
