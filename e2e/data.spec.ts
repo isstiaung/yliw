@@ -95,7 +95,6 @@ test('says so when the browser refuses to save', async ({ page }) => {
   await page.evaluate(() => {
     Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };
   });
-  page.once('dialog', dialog => dialog.accept());
   await page.getByTitle('Delete event').first().click();
   await expect(page.getByRole('alert').filter({ hasText: 'could not be saved' })).toBeVisible();
 });
@@ -162,4 +161,34 @@ test('this week moves on when the day changes while the app stays open', async (
   await expect(page.locator('#week-1901')).toHaveAttribute('aria-label', /this week/);
   await page.clock.fastForward(7 * 24 * 60 * 60 * 1000);
   await expect(page.locator('#week-1902')).toHaveAttribute('aria-label', /this week/);
+});
+
+test('an ongoing milestone is drawn up to this week', async ({ page }) => {
+  await page.clock.setFixedTime(TODAY);
+  await seedOnce(page, { ...ALEX, events: [] });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add milestone' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Title').fill('Current job');
+  await dialog.getByLabel('Start date').fill('2024-01-01');
+  await dialog.getByLabel('Still going').check();
+  await expect(dialog.getByLabel('End date')).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Add milestone' }).click();
+  await expect(page.getByText(/ – present$/)).toBeVisible();
+
+  await page.clock.setFixedTime(new Date('2026-10-14T12:00:00')); // two weeks on
+  await page.goto('/calendar');
+  await expect(page.locator('#week-1903')).toHaveAttribute('aria-label', /this week, Current job/);
+  await expect(page.locator('#week-1904')).not.toHaveAttribute('aria-label', /Current job/);
+});
+
+test('a deleted milestone can be brought back', async ({ page }) => {
+  await seedOnce(page);
+  await page.goto('/');
+  await page.getByTitle('Delete event').first().click();
+  await expect(page.getByText('Deleted “University”')).toBeVisible();
+  expect(JSON.parse((await stored(page))!).events).toHaveLength(2);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('heading', { name: 'University' })).toBeVisible();
+  expect(JSON.parse((await stored(page))!).events).toHaveLength(3);
 });

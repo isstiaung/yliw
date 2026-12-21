@@ -15,6 +15,8 @@ import {
   eventsOffCalendar,
   summarizeWeeks,
   formatWeekRange,
+  formatEventDates,
+  resolveOngoing,
 } from './dateCalculations';
 import { LifeEvent } from '@/types';
 
@@ -319,5 +321,34 @@ describe('formatWeekRange', () => {
 
   it('includes the extra day or two of the last cell in a row', () => {
     expect(formatWeekRange(birth, 52)).toBe(expected(parseLocalDate('1991-03-04'), parseLocalDate('1991-03-11')));
+  });
+});
+
+describe('ongoing milestones', () => {
+  const birth = parseLocalDate('1990-03-12');
+  const event = (over: Partial<LifeEvent> = {}): LifeEvent => ({
+    id: 'job', title: 'Job', color: '#000000', icon: 'Star', startWeekNumber: 0, endWeekNumber: 0,
+    startDate: parseLocalDate('2020-01-01'), endDate: parseLocalDate('2021-01-01'), ongoing: true, ...over,
+  });
+
+  it('end today, whatever end date was stored', () => {
+    const [job] = resolveOngoing(birth, [event()], parseLocalDate('2026-09-30'));
+    expect(formatDateForInput(job.endDate)).toBe('2026-09-30');
+    expect(job.endWeekNumber).toBe(1901);
+  });
+
+  it('leave finished milestones alone, and return the same array when nothing moved', () => {
+    const events = [event({ ongoing: undefined }), event({ endDate: parseLocalDate('2026-09-30') })];
+    expect(resolveOngoing(birth, events, parseLocalDate('2026-09-30'))).toBe(events);
+  });
+
+  it('never end before they start', () => {
+    const [job] = resolveOngoing(birth, [event({ startDate: parseLocalDate('2030-01-01') })], parseLocalDate('2026-09-30'));
+    expect(formatDateForInput(job.endDate)).toBe('2030-01-01');
+  });
+
+  it('are shown as running to the present', () => {
+    expect(formatEventDates(event())).toMatch(/ – present$/);
+    expect(formatEventDates(event({ ongoing: undefined }))).not.toMatch(/present/);
   });
 });

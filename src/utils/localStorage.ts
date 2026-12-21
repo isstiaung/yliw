@@ -16,6 +16,7 @@ interface SerializedEvent {
   title: string;
   startDate: string;
   endDate: string;
+  ongoing?: boolean;
   color: string;
   icon: string;
   startWeekNumber: number;
@@ -230,6 +231,7 @@ export function deserializeUserData(data: unknown, onSkip?: (title: string) => v
       title: e.title,
       startDate,
       endDate,
+      ...(e.ongoing === true ? { ongoing: true } : {}),
       color: typeof e.color === 'string' && HEX_COLOR.test(e.color) ? e.color : '#b4471f',
       icon: typeof e.icon === 'string' ? e.icon : 'Star',
       startWeekNumber: weekRange.startWeek,

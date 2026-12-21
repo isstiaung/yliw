@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useLifeData } from '@/contexts/LifeDataContext';
 import { LifeEvent } from '@/types';
+import { formatEventDates } from '@/utils/dateCalculations';
 import { eventColors } from '@/utils/eventColors';
 import MilestoneDialog from './MilestoneDialog';
 import CsvImport from './CsvImport';
@@ -11,15 +12,22 @@ import { FaPlus, FaEdit, FaTrash, FaEye } from 'react-icons/fa';
 import { useRouter } from 'next/navigation';
 
 export default function EventForm() {
-  const { state, deleteEvent, setPhase } = useLifeData();
+  const { state, deleteEvent, restoreEvent, setPhase } = useLifeData();
   const router = useRouter();
   /** The open dialog: `{}` to add, or the milestone being edited. */
   const [dialog, setDialog] = useState<{ event?: LifeEvent } | null>(null);
 
-  const handleDeleteEvent = (eventId: string) => {
-    if (window.confirm('Delete this milestone?')) {
-      deleteEvent(eventId);
-    }
+  /** The last deleted milestone, for as long as undo is offered. */
+  const [deleted, setDeleted] = useState<LifeEvent | null>(null);
+
+  const handleDeleteEvent = (event: LifeEvent) => {
+    deleteEvent(event.id);
+    setDeleted(event);
+  };
+
+  const undoDelete = () => {
+    if (deleted) restoreEvent(deleted);
+    setDeleted(null);
   };
 
   const proceedToCalendar = () => {
@@ -81,8 +89,6 @@ export default function EventForm() {
                   .slice()
                   .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
                   .map(event => {
-                    const isSameDate = event.startDate.toDateString() === event.endDate.toDateString();
-
                     return (
                       <div
                         key={event.id}
@@ -109,7 +115,7 @@ export default function EventForm() {
                               <FaEdit className="w-3 h-3" />
                             </button>
                             <button
-                              onClick={() => handleDeleteEvent(event.id)}
+                              onClick={() => handleDeleteEvent(event)}
                               className="p-1.5 text-[var(--muted)] hover:text-[var(--accent)] transition-colors"
                               title="Delete event"
                             >
@@ -118,9 +124,7 @@ export default function EventForm() {
                           </div>
                         </div>
                         <p className="text-sm text-[var(--muted)]">
-                          {isSameDate
-                            ? event.startDate.toLocaleDateString()
-                            : `${event.startDate.toLocaleDateString()} – ${event.endDate.toLocaleDateString()}`}
+                          {formatEventDates(event)}
                         </p>
                         <p className="text-xs font-mono text-[var(--muted)]/70 mt-1">
                           {event.startWeekNumber === event.endWeekNumber
@@ -147,6 +151,24 @@ export default function EventForm() {
           )}
         </div>
       </div>
+
+      {/* No timer: undo stays until it is used, dismissed, or the page is left. */}
+      {deleted && (
+        <div className="fixed inset-x-0 bottom-0 z-30 p-3 pointer-events-none">
+          <div
+            role="status"
+            className="pointer-events-auto mx-auto w-fit max-w-full flex items-center gap-4 rounded-lg bg-[var(--ink)] text-[var(--paper)] px-4 py-3 text-sm shadow-[var(--shadow-card-lg)]"
+          >
+            <span className="truncate">Deleted “{deleted.title}”</span>
+            <button onClick={undoDelete} className="font-medium underline underline-offset-2">
+              Undo
+            </button>
+            <button onClick={() => setDeleted(null)} aria-label="Dismiss" className="opacity-70 hover:opacity-100">
+              ×
+            </button>
+          </div>
+        </div>
+      )}
 
       {dialog && <MilestoneDialog event={dialog.event} onClose={() => setDialog(null)} />}
     </div>

@@ -122,6 +122,30 @@ export function mapDateRangeToWeeks(
   };
 }
 
+/**
+ * End every ongoing milestone today. The stored end date is only where it had
+ * got to when it was last saved. Returns the same array if nothing moved, so
+ * it is safe to call on every render.
+ */
+export function resolveOngoing(birthDate: Date, events: LifeEvent[], today: Date): LifeEvent[] {
+  let moved = false;
+  const resolved = events.map(event => {
+    if (!event.ongoing) return event;
+    const endDate = event.startDate > today ? event.startDate : startOfDay(today);
+    if (endDate.getTime() === event.endDate.getTime()) return event;
+    moved = true;
+    return { ...event, endDate, endWeekNumber: calculateWeekNumber(birthDate, endDate) };
+  });
+  return moved ? resolved : events;
+}
+
+/** "12/05/2003", "12/05/2003 – 01/06/2004", or "12/05/2003 – present". */
+export function formatEventDates({ startDate, endDate, ongoing }: Pick<LifeEvent, 'startDate' | 'endDate' | 'ongoing'>): string {
+  const start = startDate.toLocaleDateString();
+  if (ongoing) return `${start} – present`;
+  return startDate.toDateString() === endDate.toDateString() ? start : `${start} – ${endDate.toLocaleDateString()}`;
+}
+
 /** Age in completed years during a given week: weeks 1–52 are age 0, 53–104 age 1, … */
 export function getAgeFromWeek(weekNumber: number): number {
   return Math.floor((weekNumber - 1) / WEEKS_PER_YEAR);

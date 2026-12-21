@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useReducer, useEffect, useRef, ReactNode } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, useMemo, useRef, ReactNode } from 'react';
 import { UserData, LifeEvent, AppPhase } from '@/types';
 import {
   readStoredText,
@@ -11,7 +11,8 @@ import {
   discardDamagedData,
   DamagedData,
 } from '@/utils/localStorage';
-import { mapDateRangeToWeeks } from '@/utils/dateCalculations';
+import { useToday } from '@/utils/useToday';
+import { mapDateRangeToWeeks, resolveOngoing } from '@/utils/dateCalculations';
 
 /** Everything the setup form edits: the calendar minus its milestones. */
 export type Profile = Omit<UserData, 'events'>;
@@ -32,6 +33,7 @@ type LifeDataAction =
   | { type: 'ADD_EVENT'; payload: Omit<LifeEvent, 'id' | 'startWeekNumber' | 'endWeekNumber'> }
   | { type: 'UPDATE_EVENT'; payload: LifeEvent }
   | { type: 'UPDATE_PROFILE'; payload: Profile }
+  | { type: 'RESTORE_EVENT'; payload: LifeEvent }
   | { type: 'DELETE_EVENT'; payload: string }
   | { type: 'LOAD_DATA'; payload: { userData: UserData | null; damaged: DamagedData | null } }
   | { type: 'SYNC_DATA'; payload: { userData: UserData | null; damaged: DamagedData | null } }
@@ -114,6 +116,14 @@ function lifeDataReducer(state: LifeDataState, action: LifeDataAction): LifeData
         },
       };
     }
+    case 'RESTORE_EVENT': {
+      // Undo of a delete. Another tab may have brought it back already.
+      if (!state.userData || state.userData.events.some(e => e.id === action.payload.id)) return state;
+      return {
+        ...state,
+        userData: { ...state.userData, events: [...state.userData.events, action.payload] },
+      };
+    }
     case 'DELETE_EVENT': {
       if (!state.userData) return state;
 
@@ -174,6 +184,7 @@ interface LifeDataContextType {
   updateEvent: (event: LifeEvent) => void;
   updateProfile: (profile: Profile) => void;
   deleteEvent: (eventId: string) => void;
+  restoreEvent: (event: LifeEvent) => void;
   clearData: () => void;
   discardDamaged: () => void;
 }
@@ -249,6 +260,10 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'DELETE_EVENT', payload: eventId });
   };
 
+  const restoreEvent = (event: LifeEvent) => {
+    dispatch({ type: 'RESTORE_EVENT', payload: event });
+  };
+
   const clearData = () => {
     // The save effect only ever writes, and skips a null calendar, so storage
     // has to be cleared here or the calendar comes back on the next load.
@@ -262,16 +277,26 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'DISCARD_DAMAGED' });
   };
 
+  // Everything downstream sees ongoing milestones ending today.
+  const today = useToday();
+  const current = useMemo(() => {
+    const { userData } = state;
+    if (!userData) return state;
+    const events = resolveOngoing(userData.birthDate, userData.events, today);
+    return events === userData.events ? state : { ...state, userData: { ...userData, events } };
+  }, [state, today]);
+
   return (
     <LifeDataContext.Provider
       value={{
-        state,
+        state: current,
         setUserData,
         setPhase,
         addEvent,
         updateEvent,
         updateProfile,
         deleteEvent,
+        restoreEvent,
         clearData,
         discardDamaged,
       }}

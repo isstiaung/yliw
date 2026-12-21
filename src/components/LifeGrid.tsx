@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLifeData } from '@/contexts/LifeDataContext';
-import { generateWeekData, getWeekDate, isLabelledAge, summarizeWeeks } from '@/utils/dateCalculations';
+import { formatEventDates, generateWeekData, getWeekDate, isLabelledAge, resolveOngoing, summarizeWeeks } from '@/utils/dateCalculations';
 import WeekBox from './WeekBox';
 import WeekBar from './WeekBar';
 import MilestoneDialog from './MilestoneDialog';
@@ -35,8 +35,14 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
   const { state, clearData } = useLifeData();
   const router = useRouter();
   const readOnly = sharedData !== undefined;
-  const userData = sharedData ?? state.userData;
   const today = useToday();
+  const userData = useMemo(
+    () =>
+      sharedData
+        ? { ...sharedData, events: resolveOngoing(sharedData.birthDate, sharedData.events, today) }
+        : state.userData,
+    [sharedData, state.userData, today]
+  );
 
   // Up to ~4,700 cells — only regenerate when the underlying data changes
   const weekData = useMemo(
@@ -356,7 +362,7 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
                     : `${userData.events.length} milestones: ${userData.events
                         .map(
                           event =>
-                            `${event.title}, ${event.startDate.toLocaleDateString()} to ${event.endDate.toLocaleDateString()}`
+                            `${event.title}, ${formatEventDates(event)}`
                         )
                         .join('; ')}.`}{' '}
                   The grid below is navigable with the arrow keys.
@@ -518,8 +524,6 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
                       .sort((a, b) => b.startDate.getTime() - a.startDate.getTime())
                       .slice(0, 5)
                       .map(event => {
-                        const isSameDate =
-                          event.startDate.toDateString() === event.endDate.toDateString();
                         return (
                           <div key={event.id} className="flex items-center gap-3">
                             <span
@@ -531,9 +535,7 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
                                 {event.title}
                               </div>
                               <div className="text-xs text-[var(--muted)]">
-                                {isSameDate
-                                  ? event.startDate.toLocaleDateString()
-                                  : `${event.startDate.toLocaleDateString()} – ${event.endDate.toLocaleDateString()}`}
+                                {formatEventDates(event)}
                               </div>
                             </div>
                           </div>

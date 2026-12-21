@@ -25,7 +25,8 @@ const PBKDF2_ITERATIONS = 600_000; // OWASP's current figure for PBKDF2-SHA-256
 /** A share link decompressing past this is rejected: no decompression bombs. */
 const MAX_DECOMPRESSED_BYTES = 256 * 1024;
 
-type SharedEvent = [title: string, start: string, end: string, color: string, icon: string];
+/** `ongoing` is last and optional, so older versions still open the link and just see an end date. */
+type SharedEvent = [title: string, start: string, end: string, color: string, icon: string, ongoing?: 1];
 
 interface SharePayload {
   v: number;
@@ -106,13 +107,11 @@ export function toPayload(user: UserData): SharePayload {
     b: formatDateForInput(user.birthDate),
     a: user.endAge,
     ...(user.quote ? { q: user.quote } : {}),
-    e: user.events.map(ev => [
-      ev.title,
-      formatDateForInput(ev.startDate),
-      formatDateForInput(ev.endDate),
-      ev.color,
-      ev.icon,
-    ]),
+    e: user.events.map((ev): SharedEvent => {
+      const start = formatDateForInput(ev.startDate);
+      const end = formatDateForInput(ev.endDate);
+      return ev.ongoing ? [ev.title, start, end, ev.color, ev.icon, 1] : [ev.title, start, end, ev.color, ev.icon];
+    }),
   };
 }
 
@@ -135,8 +134,9 @@ function contentHash(text: string): string {
  */
 function sharedEventIds(owner: string, events: unknown[][]): string[] {
   const seen = new Map<string, number>();
-  return events.map(([title, start, end]) => {
-    const id = `shared-${contentHash([owner, title, start, end].map(String).join('\u0000'))}`;
+  return events.map(([title, start, end, , , ongoing]) => {
+    // An ongoing milestone ends on a different day every time it is shared.
+    const id = `shared-${contentHash([owner, title, start, ongoing === 1 ? 'ongoing' : end].map(String).join('\u0000'))}`;
     const count = seen.get(id) ?? 0;
     seen.set(id, count + 1);
     return count === 0 ? id : `${id}-${count}`;
@@ -168,7 +168,7 @@ export function fromPayload(raw: unknown): UserData {
     endAge: p.a,
     quote: typeof p.q === 'string' ? p.q : '',
     events: rows.map((ev, i) =>
-      ev ? { id: ids[i], title: ev[0], startDate: day(ev[1]), endDate: day(ev[2]), color: ev[3], icon: ev[4] } : null
+      ev ? { id: ids[i], title: ev[0], startDate: day(ev[1]), endDate: day(ev[2]), color: ev[3], icon: ev[4], ongoing: ev[5] === 1 } : null
     ),
   });
   if (!user) throw new ShareLinkError('This link is damaged.');

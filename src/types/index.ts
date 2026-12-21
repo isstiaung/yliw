@@ -2,7 +2,10 @@ export interface LifeEvent {
   id: string;
   title: string;
   startDate: Date;
+  /** For an ongoing milestone this is today; see resolveOngoing. */
   endDate: Date;
+  /** Still going: it grows by a square each week. */
+  ongoing?: boolean;
   color: string;
   icon: string;
   startWeekNumber: number;

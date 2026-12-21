@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLifeData } from '@/contexts/LifeDataContext';
 import { LifeEvent } from '@/types';
-import { mapDateRangeToWeeks, parseLocalDate, formatDateForInput } from '@/utils/dateCalculations';
+import { formatEventDates, mapDateRangeToWeeks, parseLocalDate, formatDateForInput } from '@/utils/dateCalculations';
 import { eventColors } from '@/utils/eventColors';
 import IconPicker from './IconPicker';
 import MilestoneIcon from './MilestoneIcon';
@@ -12,6 +12,7 @@ interface EventFormData {
   title: string;
   startDate: string;
   endDate: string;
+  ongoing: boolean;
   color: string;
   icon: string;
 }
@@ -39,6 +40,7 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
       title: event?.title ?? '',
       startDate: start ? formatDateForInput(start) : '',
       endDate: end ? formatDateForInput(end) : '',
+      ongoing: event?.ongoing ?? false,
       color: event?.color ?? eventColors[0],
       icon: event?.icon ?? 'Birthday',
     };
@@ -87,16 +89,20 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
       newErrors.startDate = 'Start date is required';
     }
 
-    if (!formData.endDate) {
+    const today = formatDateForInput(new Date());
+    const endsOn = formData.ongoing ? today : formData.endDate;
+
+    if (!endsOn) {
       newErrors.endDate = 'End date is required';
     }
 
-    if (formData.startDate && formData.endDate) {
+    if (formData.startDate && endsOn) {
       const startDate = parseLocalDate(formData.startDate);
-      const endDate = parseLocalDate(formData.endDate);
+      const endDate = parseLocalDate(endsOn);
 
       if (endDate < startDate) {
-        newErrors.endDate = 'End date cannot be before start date';
+        if (formData.ongoing) newErrors.startDate = 'An ongoing milestone cannot start in the future';
+        else newErrors.endDate = 'End date cannot be before start date';
       }
 
       if (state.userData) {
@@ -108,7 +114,7 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
           newErrors.startDate = 'Start date cannot be before your birth date';
         }
         
-        if (endDate > maxDate) {
+        if (!formData.ongoing && endDate > maxDate) {
           newErrors.endDate = `End date cannot be after age ${state.userData.endAge}`;
         }
       }
@@ -128,7 +134,8 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
     const eventData = {
       title: formData.title.trim(),
       startDate: parseLocalDate(formData.startDate),
-      endDate: parseLocalDate(formData.endDate),
+      endDate: formData.ongoing ? parseLocalDate(formatDateForInput(new Date())) : parseLocalDate(formData.endDate),
+      ...(formData.ongoing ? { ongoing: true } : {}),
       color: formData.color,
       icon: formData.icon
     };
@@ -155,7 +162,7 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
   };
 
   const inputClass = (hasError: boolean) =>
-    `w-full px-4 py-3 bg-[var(--surface)] border rounded-md text-[var(--ink)] placeholder:text-[var(--muted)]/60 outline-none transition-shadow focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] ${
+    `w-full px-4 py-3 bg-[var(--surface)] border rounded-md text-[var(--ink)] placeholder:text-[var(--muted)]/60 outline-none transition-shadow disabled:opacity-50 focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] ${
       hasError ? 'border-[var(--accent)]' : 'border-[var(--line)]'
     }`;
 
@@ -233,7 +240,8 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
                   type="date"
                   id="endDate"
                   name="endDate"
-                  value={formData.endDate}
+                  value={formData.ongoing ? '' : formData.endDate}
+                  disabled={formData.ongoing}
                   onChange={handleInputChange}
                   className={inputClass(!!errors.endDate)}
                 />
@@ -241,8 +249,23 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
               </div>
             </div>
 
+            <label className="flex items-center gap-2 text-sm text-[var(--ink)]">
+              <input
+                type="checkbox"
+                checked={formData.ongoing}
+                onChange={e => {
+                  const ongoing = e.target.checked;
+                  setFormData(prev => ({ ...prev, ongoing }));
+                  setErrors({});
+                }}
+              />
+              Still going
+            </label>
+
             <p className="text-sm text-[var(--muted)]">
-              For a single-day event, use the same date for both.
+              {formData.ongoing
+                ? 'It fills one more square each week until you give it an end date.'
+                : 'For a single-day event, use the same date for both.'}
             </p>
 
             <fieldset>
@@ -290,11 +313,13 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
                     {formData.title || 'Event title'}
                   </div>
                   <div className="text-sm text-[var(--muted)]">
-                    {formData.startDate && formData.endDate ? (
-                      formData.startDate === formData.endDate ?
-                        parseLocalDate(formData.startDate).toLocaleDateString() :
-                        `${parseLocalDate(formData.startDate).toLocaleDateString()} – ${parseLocalDate(formData.endDate).toLocaleDateString()}`
-                    ) : 'Select dates'}
+                    {formData.startDate && (formData.ongoing || formData.endDate)
+                        ? formatEventDates({
+                            startDate: parseLocalDate(formData.startDate),
+                            endDate: parseLocalDate(formData.endDate || formData.startDate),
+                            ongoing: formData.ongoing,
+                          })
+                        : 'Select dates'}
                   </div>
                 </div>
               </div>
