@@ -2,10 +2,12 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLifeData } from '@/contexts/LifeDataContext';
-import { generateWeekData, isLabelledAge, summarizeWeeks } from '@/utils/dateCalculations';
+import { generateWeekData, getWeekDate, isLabelledAge, summarizeWeeks } from '@/utils/dateCalculations';
 import WeekBox from './WeekBox';
+import WeekBar from './WeekBar';
+import MilestoneDialog from './MilestoneDialog';
 import WeekTooltip, { TooltipTarget } from './WeekTooltip';
-import { nextWeekForKey, WEEKS_PER_ROW } from '@/utils/gridNavigation';
+import { nextWeekForKey, weekAtPoint, WEEKS_PER_ROW } from '@/utils/gridNavigation';
 import PrintControls from './PrintControls';
 import ExportControls from './ExportControls';
 import DataControls from './DataControls';
@@ -14,8 +16,9 @@ import ThemeControls from './ThemeControls';
 import Logo from './Logo';
 import { FaArrowLeft, FaEdit, FaRedo } from 'react-icons/fa';
 import { useToday } from '@/utils/useToday';
+import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
-import { UserData } from '@/types';
+import { LifeEvent, UserData } from '@/types';
 
 interface LifeGridProps {
   /**
@@ -80,6 +83,7 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
       week,
       x: box.left - origin.left + box.width / 2,
       y: box.top - origin.top,
+      size: box.width,
     });
   }, [weekLookup]);
 
@@ -93,13 +97,24 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
   const [activeWeek, setActiveWeek] = useState<number | null>(null);
   const [activeRect, setActiveRect] = useState<{ x: number; y: number; size: number } | null>(null);
 
+  /** The week in the bar at the bottom. Unlike activeWeek it outlives focus, or using the bar would close it. */
+  const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
+  const [dialog, setDialog] = useState<{ event?: LifeEvent; day?: Date } | null>(null);
+  const weekGridRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+
   /** Entry point: the current week if it is on the calendar, else week 1. */
   const defaultWeek = useMemo(
     () => weekData.find(week => week.isCurrent)?.weekNumber ?? 1,
     [weekData]
   );
 
+  // Focus also arrives by pointer, just before the click. The click says which
+  // week was meant, so only keyboard focus starts at the current one.
+  const pressing = useRef(false);
+
   const handleGridFocus = useCallback(() => {
+    if (pressing.current) return;
     setActiveWeek(week => week ?? defaultWeek);
   }, [defaultWeek]);
 
@@ -108,9 +123,37 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
     setTooltip(null);
   }, []);
 
+  const handleGridClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    pressing.current = false;
+    const [first, second] = e.currentTarget.querySelectorAll<HTMLElement>('[data-week]');
+    if (!first || !second) return;
+    const box = first.getBoundingClientRect();
+    const week = weekAtPoint(
+      { x: e.clientX - box.left, y: e.clientY - box.top },
+      { size: box.width, step: second.getBoundingClientRect().left - box.left, total: weekData.length }
+    );
+    setActiveWeek(week);
+    setSelectedWeek(week);
+  };
+
+  const closeBar = () => {
+    setSelectedWeek(null);
+    weekGridRef.current?.focus({ preventScroll: true });
+  };
+
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       const current = activeWeek ?? defaultWeek;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        flushSync(() => setSelectedWeek(current)); // the bar has to exist to take focus
+        barRef.current?.focus();
+        return;
+      }
+      if (e.key === 'Escape') {
+        setSelectedWeek(null);
+        return;
+      }
       const next = nextWeekForKey({
         key: e.key,
         current,
@@ -122,33 +165,56 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
       // Otherwise the arrows scroll the page out from under the grid.
       e.preventDefault();
       setActiveWeek(next);
+      setSelectedWeek(selected => (selected === null ? null : next));
     },
     [activeWeek, defaultWeek, weekData.length]
   );
 
-  // Position the ring and tooltip from the active cell, and keep it on screen.
+  // The ring is placed in pixels, so it has to be placed again when the
+  // squares change size.
+  const [viewport, setViewport] = useState(0);
+  useEffect(() => {
+    const onResize = () => setViewport(n => n + 1);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Position the ring and tooltip from the active cell.
+  const ringWeek = activeWeek ?? selectedWeek;
   useEffect(() => {
     const container = gridRef.current;
-    if (!activeWeek || !container) {
+    if (!ringWeek || !container) {
       setActiveRect(null);
       return;
     }
-    const cell = container.querySelector<HTMLElement>(`[data-week="${activeWeek}"]`);
-    const week = weekLookup.get(activeWeek);
+    const cell = container.querySelector<HTMLElement>(`[data-week="${ringWeek}"]`);
+    const week = weekLookup.get(ringWeek);
     if (!cell || !week) return;
 
     const box = cell.getBoundingClientRect();
     const origin = container.getBoundingClientRect();
     setActiveRect({ x: box.left - origin.left, y: box.top - origin.top, size: box.width });
-    setTooltip({ week, x: box.left - origin.left + box.width / 2, y: box.top - origin.top });
-    cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [activeWeek, weekLookup]);
+    if (activeWeek) {
+      setTooltip({ week, x: box.left - origin.left + box.width / 2, y: box.top - origin.top, size: box.width });
+    }
+  }, [activeWeek, ringWeek, weekLookup, viewport]);
+
+  // Only when the week changes: scrolling on blur too would move the page under
+  // a click on its way to something else.
+  useEffect(() => {
+    if (!ringWeek) return;
+    gridRef.current
+      ?.querySelector(`[data-week="${ringWeek}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [ringWeek]);
 
   if (!userData) {
     return null;
   }
 
   const goBackToEvents = () => router.push('/');
+
+  const selected = selectedWeek === null ? undefined : weekLookup.get(selectedWeek);
 
   const startOver = () => {
     if (window.confirm('Start over? This permanently clears all your data.')) {
@@ -254,7 +320,7 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
                   the whole layout by overriding just these two variables. */}
               <div
                 ref={gridRef}
-                className="life-grid relative overflow-x-auto"
+                className="relative"
                 onPointerOver={handlePointerOver}
                 onPointerLeave={clearTooltip}
               >
@@ -296,6 +362,7 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
                   The grid below is navigable with the arrow keys.
                 </p>
 
+                <div className={`life-grid overflow-x-auto ${selected ? 'has-bar' : ''}`}>
                 <div className="flex min-w-fit mx-auto w-fit">
                   {/* Age labels column — same row size + gap so labels stay
                       aligned with the week rows at every paper size */}
@@ -322,11 +389,15 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
                       role="row" children to be a navigable composite. Visually
                       identical: a column of rows, each a 52-column grid. */}
                   <div
+                    ref={weekGridRef}
                     role="grid"
-                    aria-label={`${userData.name}'s life in weeks. Use the arrow keys to move between weeks.`}
+                    aria-label={`${userData.name}'s life in weeks. Use the arrow keys to move between weeks, and Enter to select one.`}
                     aria-activedescendant={activeWeek ? `week-${activeWeek}` : undefined}
                     tabIndex={0}
                     onKeyDown={handleKeyDown}
+                    onPointerDown={() => { pressing.current = true; }}
+                    onPointerCancel={() => { pressing.current = false; }}
+                    onClick={handleGridClick}
                     onFocus={handleGridFocus}
                     onBlur={handleGridBlur}
                     className="outline-none"
@@ -349,6 +420,7 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
                       </div>
                     ))}
                   </div>
+                </div>
                 </div>
               </div>
 
@@ -394,6 +466,25 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
                 </div>
               </div>
             </div>
+
+            {/* Outside the card, whose entrance animation leaves a transform that
+                would pin the bar to the card instead of the screen. Still the
+                next thing after the grid, so Tab goes from one to the other. */}
+            {selected && (
+              // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- only listens for Escape from the buttons inside
+              <div onKeyDown={e => { if (e.key === 'Escape') closeBar(); }}>
+                <WeekBar
+                  ref={barRef}
+                  week={selected}
+                  birthDate={userData.birthDate}
+                  total={weekData.length}
+                  onMove={setSelectedWeek}
+                  onClose={closeBar}
+                  onAdd={readOnly ? undefined : () => setDialog({ day: getWeekDate(userData.birthDate, selected.weekNumber) })}
+                  onEdit={readOnly ? undefined : event => setDialog({ event })}
+                />
+              </div>
+            )}
           </div>
 
           {/* Sidebar */}
@@ -455,6 +546,8 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
           </div>
         </div>
       </div>
+
+      {dialog && <MilestoneDialog {...dialog} onClose={() => setDialog(null)} />}
     </div>
   );
 }

@@ -61,6 +61,20 @@ export function nextWeekForKey({
   }
 }
 
+/**
+ * The week nearest a point in the grid, measured from its top-left corner. The
+ * gaps are about a third of the area on a phone, so a tap that lands in one
+ * still has to select something.
+ */
+export function weekAtPoint(
+  { x, y }: { x: number; y: number },
+  { size, step, total }: { size: number; step: number; total: number }
+): number {
+  const column = clamp(Math.round((x - size / 2) / step) + 1, WEEKS_PER_ROW);
+  const row = clamp(Math.round((y - size / 2) / step) + 1, Math.ceil(total / WEEKS_PER_ROW));
+  return clamp((row - 1) * WEEKS_PER_ROW + column, total);
+}
+
 /** Screen-reader description of a week; also the cell's accessible name. */
 export function describeWeek(
   weekNumber: number,
