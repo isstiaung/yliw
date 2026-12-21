@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { nextWeekForKey, describeWeek, WEEKS_PER_ROW } from './gridNavigation';
+import { nextWeekForKey, describeWeek, WEEKS_PER_ROW, weekAtPoint } from './gridNavigation';
 
 const TOTAL = 4680; // 90 years
 
@@ -105,5 +105,24 @@ describe('describeWeek', () => {
     expect(describeWeek(1528, 29, 'past', ['Wedding', 'Built the company'])).toBe(
       'Week 1,528, age 29, lived, Wedding and Built the company'
     );
+  });
+});
+
+describe('weekAtPoint', () => {
+  const phone = { size: 4.5, step: 5.5, total: 4680 };
+
+  it('finds the square under a point', () => {
+    expect(weekAtPoint({ x: 2, y: 2 }, phone)).toBe(1);
+    expect(weekAtPoint({ x: 5.5 * 3 + 2, y: 5.5 * 2 + 2 }, phone)).toBe(2 * 52 + 4);
+  });
+
+  it('takes the nearer square for a point in a gap', () => {
+    expect(weekAtPoint({ x: 4.7, y: 2 }, phone)).toBe(1);
+    expect(weekAtPoint({ x: 5.3, y: 2 }, phone)).toBe(2);
+  });
+
+  it('never leaves the calendar', () => {
+    expect(weekAtPoint({ x: -9, y: -9 }, phone)).toBe(1);
+    expect(weekAtPoint({ x: 9999, y: 9999 }, phone)).toBe(4680);
   });
 });

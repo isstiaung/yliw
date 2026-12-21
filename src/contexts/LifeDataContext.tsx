@@ -1,9 +1,19 @@
 'use client';
 
-import React, { createContext, useContext, useReducer, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, useMemo, useRef, ReactNode } from 'react';
 import { UserData, LifeEvent, AppPhase } from '@/types';
-import { saveUserData, loadUserData, clearUserData } from '@/utils/localStorage';
-import { mapDateRangeToWeeks } from '@/utils/dateCalculations';
+import {
+  readStoredText,
+  saveUserData,
+  loadUserData,
+  clearUserData,
+  loadDamagedData,
+  discardDamagedData,
+  DamagedData,
+} from '@/utils/localStorage';
+import { clearBackupRecord } from '@/utils/backup';
+import { useToday } from '@/utils/useToday';
+import { mapDateRangeToWeeks, resolveOngoing } from '@/utils/dateCalculations';
 
 /** Everything the setup form edits: the calendar minus its milestones. */
 export type Profile = Omit<UserData, 'events'>;
@@ -12,6 +22,10 @@ interface LifeDataState {
   userData: UserData | null;
   currentPhase: AppPhase;
   isLoading: boolean;
+  /** The original of saved data that could not all be read, if there is one. */
+  damaged: DamagedData | null;
+  /** The browser refused the last save, so what is on screen is not stored. */
+  saveFailed: boolean;
 }
 
 type LifeDataAction =
@@ -20,8 +34,12 @@ type LifeDataAction =
   | { type: 'ADD_EVENT'; payload: Omit<LifeEvent, 'id' | 'startWeekNumber' | 'endWeekNumber'> }
   | { type: 'UPDATE_EVENT'; payload: LifeEvent }
   | { type: 'UPDATE_PROFILE'; payload: Profile }
+  | { type: 'RESTORE_EVENT'; payload: LifeEvent }
   | { type: 'DELETE_EVENT'; payload: string }
-  | { type: 'LOAD_DATA'; payload: UserData | null }
+  | { type: 'LOAD_DATA'; payload: { userData: UserData | null; damaged: DamagedData | null } }
+  | { type: 'SYNC_DATA'; payload: { userData: UserData | null; damaged: DamagedData | null } }
+  | { type: 'DISCARD_DAMAGED' }
+  | { type: 'SAVED'; payload: boolean }
   | { type: 'SET_LOADING'; payload: boolean }
   | { type: 'CLEAR_DATA' };
 
@@ -29,6 +47,8 @@ const initialState: LifeDataState = {
   userData: null,
   currentPhase: 'setup',
   isLoading: true,
+  damaged: null,
+  saveFailed: false,
 };
 
 function lifeDataReducer(state: LifeDataState, action: LifeDataAction): LifeDataState {
@@ -97,6 +117,14 @@ function lifeDataReducer(state: LifeDataState, action: LifeDataAction): LifeData
         },
       };
     }
+    case 'RESTORE_EVENT': {
+      // Undo of a delete. Another tab may have brought it back already.
+      if (!state.userData || state.userData.events.some(e => e.id === action.payload.id)) return state;
+      return {
+        ...state,
+        userData: { ...state.userData, events: [...state.userData.events, action.payload] },
+      };
+    }
     case 'DELETE_EVENT': {
       if (!state.userData) return state;
 
@@ -113,10 +141,27 @@ function lifeDataReducer(state: LifeDataState, action: LifeDataAction): LifeData
     case 'LOAD_DATA':
       return {
         ...state,
-        userData: action.payload,
-        currentPhase: action.payload ? 'events' : 'setup',
+        userData: action.payload.userData,
+        damaged: action.payload.damaged,
+        currentPhase: action.payload.userData ? 'events' : 'setup',
         isLoading: false,
       };
+    case 'SYNC_DATA': {
+      // Changed in another tab. Stay on the page that is open, unless the
+      // calendar has just appeared or gone.
+      const { userData, damaged } = action.payload;
+      const appeared = !state.userData && userData;
+      return {
+        ...state,
+        userData,
+        damaged,
+        currentPhase: !userData ? 'setup' : appeared ? 'events' : state.currentPhase,
+      };
+    }
+    case 'DISCARD_DAMAGED':
+      return { ...state, damaged: null };
+    case 'SAVED':
+      return state.saveFailed === !action.payload ? state : { ...state, saveFailed: !action.payload };
     case 'SET_LOADING':
       return {
         ...state,
@@ -140,7 +185,9 @@ interface LifeDataContextType {
   updateEvent: (event: LifeEvent) => void;
   updateProfile: (profile: Profile) => void;
   deleteEvent: (eventId: string) => void;
+  restoreEvent: (event: LifeEvent) => void;
   clearData: () => void;
+  discardDamaged: () => void;
 }
 
 const LifeDataContext = createContext<LifeDataContextType | undefined>(undefined);
@@ -148,18 +195,47 @@ const LifeDataContext = createContext<LifeDataContextType | undefined>(undefined
 export function LifeDataProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(lifeDataReducer, initialState);
 
+  /** The stored text this tab last read or wrote; anything else is news. */
+  const lastSeen = useRef<string | null>(null);
+
   // Load data from localStorage on mount
   useEffect(() => {
-    const savedData = loadUserData();
-    dispatch({ type: 'LOAD_DATA', payload: savedData });
+    lastSeen.current = readStoredText();
+    const userData = loadUserData(); // first: it is what sets damaged data aside
+    dispatch({ type: 'LOAD_DATA', payload: { userData, damaged: loadDamagedData() } });
   }, []);
 
   // Save data to localStorage whenever userData changes
   useEffect(() => {
     if (state.userData && !state.isLoading) {
-      saveUserData(state.userData);
+      dispatch({ type: 'SAVED', payload: saveUserData(state.userData) });
+      lastSeen.current = readStoredText();
     }
   }, [state.userData, state.isLoading]);
+
+  // Every save writes the whole calendar, so a tab holding an old copy would
+  // undo what another tab had added. The storage event covers tabs that are
+  // running; the other two cover tabs that were frozen and missed it.
+  useEffect(() => {
+    const sync = () => {
+      const text = readStoredText();
+      if (text === lastSeen.current) return;
+      lastSeen.current = text;
+      const userData = loadUserData();
+      dispatch({ type: 'SYNC_DATA', payload: { userData, damaged: loadDamagedData() } });
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') sync();
+    };
+    window.addEventListener('storage', sync);
+    window.addEventListener('pageshow', sync);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('pageshow', sync);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   const setUserData = (userData: UserData) => {
     dispatch({ type: 'SET_USER_DATA', payload: userData });
@@ -185,24 +261,46 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'DELETE_EVENT', payload: eventId });
   };
 
+  const restoreEvent = (event: LifeEvent) => {
+    dispatch({ type: 'RESTORE_EVENT', payload: event });
+  };
+
   const clearData = () => {
     // The save effect only ever writes, and skips a null calendar, so storage
     // has to be cleared here or the calendar comes back on the next load.
     clearUserData();
+    clearBackupRecord();
+    lastSeen.current = null;
     dispatch({ type: 'CLEAR_DATA' });
   };
+
+  const discardDamaged = () => {
+    discardDamagedData();
+    dispatch({ type: 'DISCARD_DAMAGED' });
+  };
+
+  // Everything downstream sees ongoing milestones ending today.
+  const today = useToday();
+  const current = useMemo(() => {
+    const { userData } = state;
+    if (!userData) return state;
+    const events = resolveOngoing(userData.birthDate, userData.events, today);
+    return events === userData.events ? state : { ...state, userData: { ...userData, events } };
+  }, [state, today]);
 
   return (
     <LifeDataContext.Provider
       value={{
-        state,
+        state: current,
         setUserData,
         setPhase,
         addEvent,
         updateEvent,
         updateProfile,
         deleteEvent,
+        restoreEvent,
         clearData,
+        discardDamaged,
       }}
     >
       {children}

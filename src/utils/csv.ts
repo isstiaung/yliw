@@ -6,6 +6,7 @@ export interface ParsedCsvEvent {
   title: string;
   startDate: Date;
   endDate: Date;
+  ongoing?: boolean;
   color: string;
   icon: string;
 }
@@ -90,12 +91,15 @@ function resolveColor(value: string, rowIndex: number): string {
   return eventColors[rowIndex % eventColors.length];
 }
 
+/** What people write in the end column for something that has not ended. */
+const ONGOING = /^(ongoing|present|now|current)$/i;
+
 /**
  * Parse an uploaded milestones CSV. Rows that can't be salvaged are
  * reported per-row and skipped; the rest import. Dates are validated
  * against the user's birth date and life expectancy, like the form.
  */
-export function parseEventsCsv(text: string, birthDate: Date, endAge: number): CsvImportResult {
+export function parseEventsCsv(text: string, birthDate: Date, endAge: number, now: Date = new Date()): CsvImportResult {
   const rows = parseCsv(text);
   const errors: string[] = [];
   const events: ParsedCsvEvent[] = [];
@@ -117,6 +121,7 @@ export function parseEventsCsv(text: string, birthDate: Date, endAge: number): C
     };
   }
 
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const maxDate = new Date(birthDate);
   maxDate.setFullYear(birthDate.getFullYear() + endAge);
 
@@ -141,21 +146,26 @@ export function parseEventsCsv(text: string, birthDate: Date, endAge: number): C
     }
 
     const endRaw = cell(row, 'endDate').trim();
-    const endDate = endRaw ? parseStrictDate(endRaw) : startDate;
+    const ongoing = ONGOING.test(endRaw);
+    const endDate = ongoing ? today : endRaw ? parseStrictDate(endRaw) : startDate;
     if (!endDate) {
-      errors.push(`Row ${line} (${title}): end date must be YYYY-MM-DD or blank.`);
+      errors.push(`Row ${line} (${title}): end date must be YYYY-MM-DD, "ongoing" or blank.`);
       continue;
     }
 
     if (endDate < startDate) {
-      errors.push(`Row ${line} (${title}): end date is before start date.`);
+      errors.push(
+        ongoing
+          ? `Row ${line} (${title}): an ongoing milestone cannot start in the future.`
+          : `Row ${line} (${title}): end date is before start date.`
+      );
       continue;
     }
     if (startDate < birthDate) {
       errors.push(`Row ${line} (${title}): starts before your birth date.`);
       continue;
     }
-    if (endDate > maxDate) {
+    if (!ongoing && endDate > maxDate) {
       errors.push(`Row ${line} (${title}): ends after age ${endAge}.`);
       continue;
     }
@@ -164,6 +174,7 @@ export function parseEventsCsv(text: string, birthDate: Date, endAge: number): C
       title,
       startDate,
       endDate,
+      ...(ongoing ? { ongoing } : {}),
       color: resolveColor(cell(row, 'color'), events.length),
       icon: resolveIcon(cell(row, 'icon')),
     });

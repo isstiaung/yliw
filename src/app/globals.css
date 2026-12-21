@@ -272,6 +272,11 @@ body {
   --week-gap: 1px;
 }
 
+/* Keep the active square clear of the bar when the arrow keys scroll to it. */
+.life-grid.has-bar .week-box {
+  scroll-margin-bottom: 9rem;
+}
+
 @media (min-width: 480px) {
   .life-grid {
     --week-size: 6px;

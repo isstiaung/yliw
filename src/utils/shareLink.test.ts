@@ -3,6 +3,7 @@ import {
   encodeShareFragment, decodeShareFragment, parseFragment, toBase64Url, fromBase64Url, ShareLinkError,
 } from './shareLink';
 import { parseLocalDate, formatDateForInput } from './dateCalculations';
+import { deserializeUserData } from './localStorage';
 import { UserData } from '@/types';
 
 const user = (): UserData => ({
@@ -176,5 +177,21 @@ describe('dates in links', () => {
     } finally {
       process.env.TZ = original;
     }
+  });
+});
+
+describe('ongoing milestones in links', () => {
+  const share = async (end: string) => {
+    const user = deserializeUserData({
+      name: 'A', birthDate: '1990-03-12', endAge: 90,
+      events: [{ title: 'Job', startDate: '2020-01-01', endDate: end, ongoing: true, color: '#33718f', icon: 'Star' }],
+    })!;
+    return (await decodeShareFragment(parseFragment(await encodeShareFragment(user))!)).events[0];
+  };
+
+  it('stay ongoing, with an id that does not change from day to day', async () => {
+    const [monday, tuesday] = [await share('2026-09-28'), await share('2026-09-29')];
+    expect(monday.ongoing).toBe(true);
+    expect(tuesday.id).toBe(monday.id);
   });
 });

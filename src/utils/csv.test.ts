@@ -158,3 +158,18 @@ describe('parseEventsCsv — rejection and partial import', () => {
     expect(events.length).toBe(1);
   });
 });
+
+describe('parseEventsCsv — ongoing milestones', () => {
+  const parse = (row: string) =>
+    parseEventsCsv(`title,start_date,end_date\n${row}`, new Date(1990, 2, 12), 90, new Date(2026, 8, 30, 15));
+
+  it.each(['ongoing', 'Present', 'now', 'current'])('reads an end date of "%s" as still going', word => {
+    const { events, errors } = parse(`Job,2020-01-01,${word}`);
+    expect(errors).toEqual([]);
+    expect(events[0]).toMatchObject({ ongoing: true, endDate: new Date(2026, 8, 30) });
+  });
+
+  it('rejects one that has not started', () => {
+    expect(parse('Job,2030-01-01,ongoing').errors[0]).toContain('cannot start in the future');
+  });
+});

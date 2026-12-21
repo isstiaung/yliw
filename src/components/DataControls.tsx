@@ -3,44 +3,46 @@
 import React, { useRef, useState } from 'react';
 import { FaDownload, FaUpload } from 'react-icons/fa';
 import { useLifeData } from '@/contexts/LifeDataContext';
-import { exportUserData, importUserData } from '@/utils/localStorage';
+import { parseImport } from '@/utils/localStorage';
+import { downloadBackup, loadBackupRecord, markBackedUp } from '@/utils/backup';
 
 export default function DataControls({ className = '' }: { className?: string }) {
   const { state, setUserData } = useLifeData();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [record, setRecord] = useState(loadBackupRecord);
   const [message, setMessage] = useState<string | null>(null);
 
   const handleExport = () => {
-    const json = exportUserData();
-    if (!json) return;
-
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const safeName = (state.userData?.name || 'life').toLowerCase().replace(/\s+/g, '-');
-    link.href = url;
-    link.download = `${safeName}-in-weeks.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    if (!state.userData) return;
+    setRecord(downloadBackup(state.userData));
   };
 
-  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const imported = importUserData(String(reader.result));
-      if (imported) {
-        setUserData(imported);
-        setMessage('Imported successfully.');
-      } else {
-        setMessage('Could not read that file.');
-      }
-      setTimeout(() => setMessage(null), 3000);
-    };
-    reader.readAsText(file);
-    e.target.value = '';
+    const result = parseImport(await file.text());
+    if (!result) {
+      setMessage('Could not read that file.');
+      return;
+    }
+
+    const { userData, skipped } = result;
+    const left = skipped.length
+      ? ` ${skipped.length} milestone${skipped.length === 1 ? '' : 's'} could not be read and will be left out: ${skipped.join(', ')}.`
+      : '';
+    if (
+      !window.confirm(
+        `Replace your calendar with ${userData.name}'s, which has ${userData.events.length} ` +
+          `milestone${userData.events.length === 1 ? '' : 's'}? Your current calendar will be lost.${left}`
+      )
+    ) {
+      return;
+    }
+    setUserData(userData);
+    setRecord(markBackedUp(userData)); // the file it came from is the backup
+    setMessage('Imported successfully.');
   };
 
   return (
@@ -72,10 +74,11 @@ export default function DataControls({ className = '' }: { className?: string })
         />
       </div>
       {message && (
-        <p className="mt-3 text-xs text-[var(--muted)]">{message}</p>
+        <p role="status" className="mt-3 text-xs text-[var(--muted)]">{message}</p>
       )}
       <p className="mt-3 text-xs text-[var(--muted)]/70">
-        Back up your calendar or move it between devices.
+        Back up your calendar or move it between devices.{' '}
+        {record.savedOn ? `Last backup: ${new Date(record.savedOn).toLocaleDateString()}.` : 'No backup yet.'}
       </p>
     </div>
   );

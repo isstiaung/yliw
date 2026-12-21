@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Fraunces, Caveat } from "next/font/google";
 import "./globals.css";
 import { LifeDataProvider } from "@/contexts/LifeDataContext";
+import DataNotice from "@/components/DataNotice";
 import { themeInitScript } from "@/utils/themes";
 import ServiceWorker from "@/components/ServiceWorker";
 import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/utils/site";
@@ -86,6 +87,7 @@ export default function RootLayout({
         />
         <ServiceWorker />
         <LifeDataProvider>
+          <DataNotice />
           {children}
         </LifeDataProvider>
       </body>

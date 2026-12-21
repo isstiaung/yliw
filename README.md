@@ -37,9 +37,13 @@ Inspired by Tim Urban's [*Your Life in Weeks*](https://waitbutwhy.com/2014/05/li
   network calls. Your data lives in `localStorage` and nowhere else.
 - **Built for printing.** Six paper sizes from A5 to A0, each with box sizes
   tuned so a full 52 × 90 grid fits one page with room for the title, legend,
-  and stats.
+  and stats. Longer calendars, up to 120 years, shrink to fit.
 - **Milestones as colour blocks.** Give an event a date range, a colour, and an
   icon; it paints across the weeks it spans.
+- **Click any week.** Look up its dates, add a milestone there, or edit the
+  ones already on it.
+- **Ongoing chapters.** Mark a milestone as still going and it grows by a square
+  each week.
 - **Bulk import.** Paste your life in from a CSV instead of typing 40 events by
   hand. Malformed rows are reported per-row and skipped rather than failing the
   whole file.
@@ -48,7 +52,7 @@ Inspired by Tim Urban's [*Your Life in Weeks*](https://waitbutwhy.com/2014/05/li
   three week states.
 - **Keyboard navigable.** The grid is one tab stop; arrow keys walk the weeks,
   `PageUp`/`PageDown` jump five years, `Ctrl`/`Cmd`+`Home`/`End` go to the
-  first and last week of life.
+  first and last week of life. `Enter` selects a week.
 - **Export as PNG or SVG.** Share it as an image, or hand a print shop a real
   vector that stays sharp at any size. Both use your current theme.
 - **Fits any screen.** The whole 90-year grid is visible on a phone — no
@@ -59,7 +63,8 @@ Inspired by Tim Urban's [*Your Life in Weeks*](https://waitbutwhy.com/2014/05/li
   Apple, Google or Outlook calendars.
 - **Installable, and works offline.** Add it to your home screen; after one
   visit it opens with no connection.
-- **Portable data.** Export and import the whole calendar as JSON.
+- **Portable data.** Export and import the whole calendar as JSON, with a
+  reminder when new milestones are not in a backup yet.
 
 ## Screens
 
@@ -138,7 +143,8 @@ wedding stays visible inside a four-year job — and the tooltip names both.
 ### The CSV format
 
 Only `title` and `start_date` are required. `end_date` defaults to
-`start_date` for single-week events, blank colours are auto-assigned from the
+`start_date` for single-week events, or can be `ongoing` for something that has
+not ended. Blank colours are auto-assigned from the
 palette, and unrecognised icons fall back to a default. Column headers accept
 common aliases (`event`/`name` for `title`, `from`/`start` for `start_date`,
 and so on). You can download a filled-in template from inside the app.
@@ -206,6 +212,8 @@ src/
     ├── printStyles.ts       # Per-paper-size @media print rules
     ├── themes.ts            # Theme presets, init script, external store
     ├── localStorage.ts      # Save/load/export/import
+    ├── backup.ts           # What the last backup held, for the reminder
+    ├── useToday.ts         # Today's date, updated when the day changes
     └── eventColors.ts
 ```
 

@@ -1,184 +1,34 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useLifeData } from '@/contexts/LifeDataContext';
 import { LifeEvent } from '@/types';
-import { mapDateRangeToWeeks, parseLocalDate, formatDateForInput } from '@/utils/dateCalculations';
+import { formatEventDates } from '@/utils/dateCalculations';
 import { eventColors } from '@/utils/eventColors';
-import IconPicker from './IconPicker';
+import MilestoneDialog from './MilestoneDialog';
+import BackupReminder from './BackupReminder';
 import CsvImport from './CsvImport';
 import MilestoneIcon from './MilestoneIcon';
 import { FaPlus, FaEdit, FaTrash, FaEye } from 'react-icons/fa';
 import { useRouter } from 'next/navigation';
 
-interface EventFormData {
-  title: string;
-  startDate: string;
-  endDate: string;
-  color: string;
-  icon: string;
-}
-
 export default function EventForm() {
-  const { state, addEvent, updateEvent, deleteEvent, setPhase } = useLifeData();
+  const { state, deleteEvent, restoreEvent, setPhase } = useLifeData();
   const router = useRouter();
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingEvent, setEditingEvent] = useState<LifeEvent | null>(null);
-  const [formData, setFormData] = useState<EventFormData>({
-    title: '',
-    startDate: '',
-    endDate: '',
-    color: eventColors[0],
-    icon: 'Birthday'
-  });
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  /** The open dialog: `{}` to add, or the milestone being edited. */
+  const [dialog, setDialog] = useState<{ event?: LifeEvent } | null>(null);
 
-  const resetForm = () => {
-    setFormData({
-      title: '',
-      startDate: '',
-      endDate: '',
-      color: eventColors[0],
-      icon: 'Birthday'
-    });
-    setErrors({});
-    setEditingEvent(null);
+  /** The last deleted milestone, for as long as undo is offered. */
+  const [deleted, setDeleted] = useState<LifeEvent | null>(null);
+
+  const handleDeleteEvent = (event: LifeEvent) => {
+    deleteEvent(event.id);
+    setDeleted(event);
   };
 
-  const openAddForm = () => {
-    resetForm();
-    setIsFormOpen(true);
-  };
-
-  const openEditForm = (event: LifeEvent) => {
-    setFormData({
-      title: event.title,
-      startDate: formatDateForInput(event.startDate),
-      endDate: formatDateForInput(event.endDate),
-      color: event.color,
-      icon: event.icon
-    });
-    setEditingEvent(event);
-    setIsFormOpen(true);
-  };
-
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  // A click's target is the nearest element containing both the press and the
-  // release, so selecting text in a field and letting go over the backdrop
-  // "clicks" the dialog itself. Only a press that started on the backdrop counts.
-  const pressedBackdrop = useRef(false);
-
-  // The dialog mounts when the form opens; showModal() is what makes it modal
-  // (focus trap, inert background, Escape to close). Closing unmounts it.
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (isFormOpen && dialog && !dialog.open) dialog.showModal();
-  }, [isFormOpen]);
-
-  const closeForm = () => {
-    setIsFormOpen(false);
-    resetForm();
-  };
-
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value,
-      // Auto-fill end date to match start date while end date is empty
-      ...(name === 'startDate' && !prev.endDate ? { endDate: value } : {}),
-    }));
-
-    if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }));
-    }
-  };
-
-  const validateForm = (): boolean => {
-    const newErrors: Record<string, string> = {};
-
-    if (!formData.title.trim()) {
-      newErrors.title = 'Title is required';
-    }
-
-    if (!formData.startDate) {
-      newErrors.startDate = 'Start date is required';
-    }
-
-    if (!formData.endDate) {
-      newErrors.endDate = 'End date is required';
-    }
-
-    if (formData.startDate && formData.endDate) {
-      const startDate = parseLocalDate(formData.startDate);
-      const endDate = parseLocalDate(formData.endDate);
-
-      if (endDate < startDate) {
-        newErrors.endDate = 'End date cannot be before start date';
-      }
-
-      if (state.userData) {
-        const birthDate = state.userData.birthDate;
-        const maxDate = new Date(birthDate);
-        maxDate.setFullYear(birthDate.getFullYear() + state.userData.endAge);
-        
-        if (startDate < birthDate) {
-          newErrors.startDate = 'Start date cannot be before your birth date';
-        }
-        
-        if (endDate > maxDate) {
-          newErrors.endDate = `End date cannot be after age ${state.userData.endAge}`;
-        }
-      }
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (!validateForm() || !state.userData) {
-      return;
-    }
-
-    const eventData = {
-      title: formData.title.trim(),
-      startDate: parseLocalDate(formData.startDate),
-      endDate: parseLocalDate(formData.endDate),
-      color: formData.color,
-      icon: formData.icon
-    };
-
-    if (editingEvent) {
-      const weekRange = mapDateRangeToWeeks(
-        state.userData.birthDate,
-        eventData.startDate,
-        eventData.endDate
-      );
-      
-      const updatedEvent: LifeEvent = {
-        ...eventData,
-        id: editingEvent.id,
-        startWeekNumber: weekRange.startWeek,
-        endWeekNumber: weekRange.endWeek,
-      };
-      updateEvent(updatedEvent);
-    } else {
-      addEvent(eventData);
-    }
-
-    closeForm();
-  };
-
-  const handleDeleteEvent = (eventId: string) => {
-    if (window.confirm('Delete this milestone?')) {
-      deleteEvent(eventId);
-    }
+  const undoDelete = () => {
+    if (deleted) restoreEvent(deleted);
+    setDeleted(null);
   };
 
   const proceedToCalendar = () => {
@@ -188,11 +38,6 @@ export default function EventForm() {
   if (!state.userData) {
     return null;
   }
-
-  const inputClass = (hasError: boolean) =>
-    `w-full px-4 py-3 bg-[var(--surface)] border rounded-md text-[var(--ink)] placeholder:text-[var(--muted)]/60 outline-none transition-shadow focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] ${
-      hasError ? 'border-[var(--accent)]' : 'border-[var(--line)]'
-    }`;
 
   return (
     <div className="min-h-screen bg-[var(--paper)] paper-grain p-4 sm:p-8">
@@ -218,7 +63,7 @@ export default function EventForm() {
 
           <div className="flex flex-wrap items-center gap-3 mb-3">
             <button
-              onClick={openAddForm}
+              onClick={() => setDialog({})}
               className="bg-[var(--ink)] text-[var(--paper)] px-5 py-2.5 rounded-md font-medium hover:bg-[var(--accent)] transition-colors flex items-center gap-2"
             >
               <FaPlus className="w-3.5 h-3.5" />
@@ -235,6 +80,8 @@ export default function EventForm() {
             <CsvImport />
           </div>
 
+          <BackupReminder userData={state.userData} />
+
           {state.userData.events.length > 0 ? (
             <div>
               <h2 className="text-xs font-mono uppercase tracking-[0.18em] text-[var(--muted)] mb-4">
@@ -245,8 +92,6 @@ export default function EventForm() {
                   .slice()
                   .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
                   .map(event => {
-                    const isSameDate = event.startDate.toDateString() === event.endDate.toDateString();
-
                     return (
                       <div
                         key={event.id}
@@ -266,14 +111,14 @@ export default function EventForm() {
                           </div>
                           <div className="flex gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
                             <button
-                              onClick={() => openEditForm(event)}
+                              onClick={() => setDialog({ event })}
                               className="p-1.5 text-[var(--muted)] hover:text-[var(--accent)] transition-colors"
                               title="Edit event"
                             >
                               <FaEdit className="w-3 h-3" />
                             </button>
                             <button
-                              onClick={() => handleDeleteEvent(event.id)}
+                              onClick={() => handleDeleteEvent(event)}
                               className="p-1.5 text-[var(--muted)] hover:text-[var(--accent)] transition-colors"
                               title="Delete event"
                             >
@@ -282,9 +127,7 @@ export default function EventForm() {
                           </div>
                         </div>
                         <p className="text-sm text-[var(--muted)]">
-                          {isSameDate
-                            ? event.startDate.toLocaleDateString()
-                            : `${event.startDate.toLocaleDateString()} – ${event.endDate.toLocaleDateString()}`}
+                          {formatEventDates(event)}
                         </p>
                         <p className="text-xs font-mono text-[var(--muted)]/70 mt-1">
                           {event.startWeekNumber === event.endWeekNumber
@@ -312,169 +155,25 @@ export default function EventForm() {
         </div>
       </div>
 
-      {/* Event Form Modal — a native <dialog>, opened with showModal(), so
-          Escape, a real focus trap, an inert background and dialog semantics
-          all come from the browser instead of being hand-rolled. */}
-      {isFormOpen && (
-        // Click-outside-to-close is a mouse convenience; its keyboard
-        // equivalent is Escape, which a modal <dialog> handles natively. The
-        // rules below can't see that, so they are disabled for this element only.
-        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
-        <dialog
-          ref={dialogRef}
-          aria-labelledby="milestone-dialog-title"
-          onClose={closeForm}
-          // Clicks on the backdrop target the dialog itself; the panel's
-          // padding lives on the inner div so its content never does.
-          onPointerDown={e => {
-            pressedBackdrop.current = e.target === e.currentTarget;
-          }}
-          onClick={e => {
-            if (pressedBackdrop.current && e.target === e.currentTarget) closeForm();
-          }}
-          className="modal-panel card bg-[var(--surface)] text-[var(--ink)] rounded-xl shadow-[var(--shadow-card-lg)] w-full max-w-2xl max-h-[90vh] overflow-y-auto p-0 m-auto border-0 backdrop:bg-black/40 backdrop:backdrop-blur-sm"
-        >
-            <div className="p-6 sm:p-8">
-              <div className="flex items-center justify-between mb-6">
-                <h2 id="milestone-dialog-title" className="font-display text-2xl text-[var(--ink)]">
-                  {editingEvent ? 'Edit milestone' : 'New milestone'}
-                </h2>
-                <button
-                  onClick={closeForm}
-                  className="text-[var(--muted)] hover:text-[var(--ink)] text-2xl leading-none"
-                  aria-label="Close"
-                >
-                  ×
-                </button>
-              </div>
-
-              <form onSubmit={handleSubmit} className="space-y-5">
-                <div>
-                  <label htmlFor="title" className="block text-sm font-medium text-[var(--ink)] mb-1.5">
-                    Title
-                  </label>
-                  <input
-                    type="text"
-                    id="title"
-                    name="title"
-                    value={formData.title}
-                    onChange={handleInputChange}
-                    className={inputClass(!!errors.title)}
-                    placeholder="e.g. University, Marriage, Career at Google"
-                  />
-                  {errors.title && <p className="mt-1 text-sm text-[var(--accent)]">{errors.title}</p>}
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label htmlFor="startDate" className="block text-sm font-medium text-[var(--ink)] mb-1.5">
-                      Start date
-                    </label>
-                    <input
-                      type="date"
-                      id="startDate"
-                      name="startDate"
-                      value={formData.startDate}
-                      onChange={handleInputChange}
-                      className={inputClass(!!errors.startDate)}
-                    />
-                    {errors.startDate && <p className="mt-1 text-sm text-[var(--accent)]">{errors.startDate}</p>}
-                  </div>
-
-                  <div>
-                    <label htmlFor="endDate" className="block text-sm font-medium text-[var(--ink)] mb-1.5">
-                      End date
-                    </label>
-                    <input
-                      type="date"
-                      id="endDate"
-                      name="endDate"
-                      value={formData.endDate}
-                      onChange={handleInputChange}
-                      className={inputClass(!!errors.endDate)}
-                    />
-                    {errors.endDate && <p className="mt-1 text-sm text-[var(--accent)]">{errors.endDate}</p>}
-                  </div>
-                </div>
-
-                <p className="text-sm text-[var(--muted)]">
-                  For a single-day event, use the same date for both.
-                </p>
-
-                <fieldset>
-                  <legend className="block text-sm font-medium text-[var(--ink)] mb-2">
-                    Colour
-                  </legend>
-                  <div className="flex flex-wrap gap-2">
-                    {eventColors.map(color => (
-                      <button
-                        key={color}
-                        type="button"
-                        onClick={() => setFormData(prev => ({ ...prev, color }))}
-                        className={`w-9 h-9 rounded-md transition-transform ${
-                          formData.color === color
-                            ? 'ring-2 ring-offset-2 ring-offset-[var(--surface)] ring-[var(--ink)] scale-110'
-                            : 'hover:scale-105'
-                        }`}
-                        style={{ backgroundColor: color }}
-                        aria-label={`Colour ${color}`}
-                        aria-pressed={formData.color === color}
-                      />
-                    ))}
-                  </div>
-                </fieldset>
-
-                <div>
-                  <IconPicker
-                    selectedIcon={formData.icon}
-                    onIconSelect={(iconName) => setFormData(prev => ({ ...prev, icon: iconName }))}
-                  />
-                </div>
-
-                {/* Preview */}
-                <div className="bg-[var(--paper)] border border-[var(--line)] rounded-lg p-4">
-                  <div className="text-xs font-mono uppercase tracking-[0.18em] text-[var(--muted)] mb-3">Preview</div>
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="w-10 h-10 rounded-full flex items-center justify-center text-white"
-                      style={{ backgroundColor: formData.color }}
-                    >
-                      <MilestoneIcon name={formData.icon} className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="font-medium text-[var(--ink)]">
-                        {formData.title || 'Event title'}
-                      </div>
-                      <div className="text-sm text-[var(--muted)]">
-                        {formData.startDate && formData.endDate ? (
-                          formData.startDate === formData.endDate ?
-                            parseLocalDate(formData.startDate).toLocaleDateString() :
-                            `${parseLocalDate(formData.startDate).toLocaleDateString()} – ${parseLocalDate(formData.endDate).toLocaleDateString()}`
-                        ) : 'Select dates'}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={closeForm}
-                    className="flex-1 px-4 py-3 border border-[var(--line)] text-[var(--ink)] rounded-md font-medium hover:bg-[var(--paper)] transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="flex-1 bg-[var(--ink)] text-[var(--paper)] px-4 py-3 rounded-md font-medium hover:bg-[var(--accent)] transition-colors"
-                  >
-                    {editingEvent ? 'Save milestone' : 'Add milestone'}
-                  </button>
-                </div>
-              </form>
-            </div>
-        </dialog>
+      {/* No timer: undo stays until it is used, dismissed, or the page is left. */}
+      {deleted && (
+        <div className="fixed inset-x-0 bottom-0 z-30 p-3 pointer-events-none">
+          <div
+            role="status"
+            className="pointer-events-auto mx-auto w-fit max-w-full flex items-center gap-4 rounded-lg bg-[var(--ink)] text-[var(--paper)] px-4 py-3 text-sm shadow-[var(--shadow-card-lg)]"
+          >
+            <span className="truncate">Deleted “{deleted.title}”</span>
+            <button onClick={undoDelete} className="font-medium underline underline-offset-2">
+              Undo
+            </button>
+            <button onClick={() => setDeleted(null)} aria-label="Dismiss" className="opacity-70 hover:opacity-100">
+              ×
+            </button>
+          </div>
+        </div>
       )}
+
+      {dialog && <MilestoneDialog event={dialog.event} onClose={() => setDialog(null)} />}
     </div>
   );
 }
