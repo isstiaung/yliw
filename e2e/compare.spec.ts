@@ -28,6 +28,9 @@ test.beforeEach(async ({ page }) => {
 test('lays another life over this one by date or by age, and stores nothing', async ({ page }) => {
   const link = await samsLink(page);
   await page.goto('/calendar');
+  // Opening the calendar rewrites its dates as plain days. Wait for that, or
+  // `before` may be the copy from just before it.
+  await expect.poll(() => stored(page)).toContain('"birthDate":"1990-03-12"');
   const before = await stored(page);
   await page.getByLabel('Link to compare').fill(link);
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
