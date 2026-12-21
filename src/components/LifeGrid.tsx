@@ -207,8 +207,8 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto p-4 sm:p-6">
-        <div className="grid lg:grid-cols-4 gap-6">
+      <div className="calendar-page max-w-7xl mx-auto p-4 sm:p-6">
+        <div className="calendar-columns grid lg:grid-cols-4 gap-6">
           {/* Main Calendar */}
           <div className="lg:col-span-3 min-w-0">
             <div className="life-calendar-container card rise-in bg-[var(--surface)] border border-[var(--line)] rounded-xl shadow-[var(--shadow-card)] p-4 sm:p-6 md:p-10">
@@ -398,7 +398,7 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
           <div className="lg:col-span-1 print-hide">
             <div className="space-y-5">
               <ThemeControls />
-              <PrintControls />
+              <PrintControls years={userData.endAge} />
               <ExportControls userData={userData} weekData={weekData} />
               {!readOnly && <ShareControls userData={userData} />}
               {!readOnly && <DataControls />}

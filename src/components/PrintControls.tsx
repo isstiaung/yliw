@@ -6,10 +6,12 @@ import { printConfigs, applyPrintStyles, removePrintStyles } from '@/utils/print
 import { FaPrint } from 'react-icons/fa';
 
 interface PrintControlsProps {
+  /** Years on the calendar: spans past 90 print with smaller squares. */
+  years: number;
   className?: string;
 }
 
-export default function PrintControls({ className = '' }: PrintControlsProps) {
+export default function PrintControls({ years, className = '' }: PrintControlsProps) {
   const [selectedSize, setSelectedSize] = useState<PrintSize>('A4');
 
   // The rules are all inside @media print, so they can stay in the page for as
@@ -18,8 +20,8 @@ export default function PrintControls({ className = '' }: PrintControlsProps) {
   // and a timer to remove them could fire while a non-blocking print dialog
   // (Safari, mobile) was still laying out the page.
   useEffect(() => {
-    applyPrintStyles(selectedSize);
-  }, [selectedSize]);
+    applyPrintStyles(selectedSize, years);
+  }, [selectedSize, years]);
 
   useEffect(() => removePrintStyles, []);
 

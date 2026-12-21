@@ -33,11 +33,16 @@ export type PrintSize = 'A0' | 'A1' | 'A2' | 'A3' | 'A4' | 'A5';
 
 export interface PrintConfig {
   size: PrintSize;
+  /** ISO 216 portrait dimensions, for the CSS page size. */
+  widthMm: number;
+  heightMm: number;
   width: string;
   height: string;
   boxSize: string;
   gap: string;
   fontSize: string;
+  /** Root font size: scales the rem-based legend, quote and stats with the paper. */
+  rootSize: string;
 }
 
 export type AppPhase = 'setup' | 'events' | 'calendar';
