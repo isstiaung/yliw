@@ -1,8 +1,9 @@
 'use client';
 
-import React, { createContext, useContext, useReducer, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, useRef, ReactNode } from 'react';
 import { UserData, LifeEvent, AppPhase } from '@/types';
 import {
+  readStoredText,
   saveUserData,
   loadUserData,
   clearUserData,
@@ -33,6 +34,7 @@ type LifeDataAction =
   | { type: 'UPDATE_PROFILE'; payload: Profile }
   | { type: 'DELETE_EVENT'; payload: string }
   | { type: 'LOAD_DATA'; payload: { userData: UserData | null; damaged: DamagedData | null } }
+  | { type: 'SYNC_DATA'; payload: { userData: UserData | null; damaged: DamagedData | null } }
   | { type: 'DISCARD_DAMAGED' }
   | { type: 'SAVED'; payload: boolean }
   | { type: 'SET_LOADING'; payload: boolean }
@@ -133,6 +135,18 @@ function lifeDataReducer(state: LifeDataState, action: LifeDataAction): LifeData
         currentPhase: action.payload.userData ? 'events' : 'setup',
         isLoading: false,
       };
+    case 'SYNC_DATA': {
+      // Changed in another tab. Stay on the page that is open, unless the
+      // calendar has just appeared or gone.
+      const { userData, damaged } = action.payload;
+      const appeared = !state.userData && userData;
+      return {
+        ...state,
+        userData,
+        damaged,
+        currentPhase: !userData ? 'setup' : appeared ? 'events' : state.currentPhase,
+      };
+    }
     case 'DISCARD_DAMAGED':
       return { ...state, damaged: null };
     case 'SAVED':
@@ -169,8 +183,12 @@ const LifeDataContext = createContext<LifeDataContextType | undefined>(undefined
 export function LifeDataProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(lifeDataReducer, initialState);
 
+  /** The stored text this tab last read or wrote; anything else is news. */
+  const lastSeen = useRef<string | null>(null);
+
   // Load data from localStorage on mount
   useEffect(() => {
+    lastSeen.current = readStoredText();
     const userData = loadUserData(); // first: it is what sets damaged data aside
     dispatch({ type: 'LOAD_DATA', payload: { userData, damaged: loadDamagedData() } });
   }, []);
@@ -179,8 +197,33 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (state.userData && !state.isLoading) {
       dispatch({ type: 'SAVED', payload: saveUserData(state.userData) });
+      lastSeen.current = readStoredText();
     }
   }, [state.userData, state.isLoading]);
+
+  // Every save writes the whole calendar, so a tab holding an old copy would
+  // undo what another tab had added. The storage event covers tabs that are
+  // running; the other two cover tabs that were frozen and missed it.
+  useEffect(() => {
+    const sync = () => {
+      const text = readStoredText();
+      if (text === lastSeen.current) return;
+      lastSeen.current = text;
+      const userData = loadUserData();
+      dispatch({ type: 'SYNC_DATA', payload: { userData, damaged: loadDamagedData() } });
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') sync();
+    };
+    window.addEventListener('storage', sync);
+    window.addEventListener('pageshow', sync);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('pageshow', sync);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   const setUserData = (userData: UserData) => {
     dispatch({ type: 'SET_USER_DATA', payload: userData });
@@ -210,6 +253,7 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
     // The save effect only ever writes, and skips a null calendar, so storage
     // has to be cleared here or the calendar comes back on the next load.
     clearUserData();
+    lastSeen.current = null;
     dispatch({ type: 'CLEAR_DATA' });
   };
 

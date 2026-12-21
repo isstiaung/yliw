@@ -120,3 +120,46 @@ test.describe('importing JSON', () => {
     expect(JSON.parse((await stored(page))!).name).toBe('Sam');
   });
 });
+
+test('a milestone added in one tab survives a change in another', async ({ page, context }) => {
+  await page.goto('/');
+  await page.evaluate(d => localStorage.setItem('yliw-user-data', JSON.stringify(d)), ALEX);
+  await page.reload();
+  const other = await context.newPage();
+  await other.goto('/');
+
+  const add = async (tab: Page, title: string) => {
+    await tab.getByRole('button', { name: 'Add milestone' }).click();
+    await tab.getByRole('dialog').getByLabel('Title').fill(title);
+    await tab.getByRole('dialog').getByLabel('Start date').fill('2020-01-01');
+    await tab.getByRole('dialog').getByRole('button', { name: 'Add milestone' }).click();
+  };
+  await add(page, 'From the first tab');
+  await expect(other.getByText('From the first tab')).toBeVisible();
+  await add(other, 'From the second tab');
+  await expect(page.getByText('From the second tab')).toBeVisible();
+  expect(JSON.parse((await stored(page))!).events).toHaveLength(5);
+});
+
+test('a life longer than 90 years can be drawn, and too short a one is pointed out', async ({ page }) => {
+  await page.clock.setFixedTime(TODAY);
+  await page.goto('/');
+  await page.getByLabel('Your name').fill('Sam');
+  await page.getByLabel('Birth date').fill('1930-01-01');
+  await expect(page.getByText('makes you 96')).toBeVisible();
+  await page.getByLabel(/Life expectancy/).fill('110');
+  await expect(page.getByText('makes you 96')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Continue to milestones' }).click();
+  await page.getByRole('button', { name: 'View life calendar' }).click();
+  await expect(page.getByRole('row')).toHaveCount(110);
+  await expect(page.locator('[role="gridcell"][aria-label*="this week"]')).toHaveCount(1);
+});
+
+test('this week moves on when the day changes while the app stays open', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-09-29T23:58:00') });
+  await seedOnce(page);
+  await page.goto('/calendar');
+  await expect(page.locator('#week-1901')).toHaveAttribute('aria-label', /this week/);
+  await page.clock.fastForward(7 * 24 * 60 * 60 * 1000);
+  await expect(page.locator('#week-1902')).toHaveAttribute('aria-label', /this week/);
+});
