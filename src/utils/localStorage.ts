@@ -1,7 +1,7 @@
 import { UserData, LifeEvent } from '@/types';
-import { formatDateForInput, mapDateRangeToWeeks, parseStrictDate } from '@/utils/dateCalculations';
+import { formatDateForInput, mapDateRangeToWeeks, MAX_END_AGE, parseStrictDate } from '@/utils/dateCalculations';
 
-export const STORAGE_KEY = 'yliw-user-data';
+const STORAGE_KEY = 'yliw-user-data';
 /** The untouched original, kept when part of it could not be read. */
 const DAMAGED_KEY = 'yliw-damaged-data';
 
@@ -42,6 +42,15 @@ export function serializeUserData(userData: UserData): SerializedUserData {
       endDate: formatDateForInput(event.endDate),
     })),
   };
+}
+
+/** The calendar exactly as stored, to tell whether another tab changed it. */
+export function readStoredText(): string | null {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
 }
 
 /** Returns false if the browser refused, for example because storage is full. */
@@ -196,7 +205,7 @@ export function deserializeUserData(data: unknown, onSkip?: (title: string) => v
 
   if (typeof raw.name !== 'string' || !raw.name.trim()) return null;
   if (typeof raw.birthDate !== 'string') return null;
-  if (typeof raw.endAge !== 'number' || raw.endAge < 1 || raw.endAge > 120) return null;
+  if (typeof raw.endAge !== 'number' || raw.endAge < 1 || raw.endAge > MAX_END_AGE) return null;
 
   const birthDate = parseStoredDate(raw.birthDate);
   if (!birthDate) return null;

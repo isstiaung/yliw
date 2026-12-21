@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useLifeData } from '@/contexts/LifeDataContext';
 import { UserData } from '@/types';
-import { calculateWeekNumber, eventsOffCalendar, formatDateForInput, parseLocalDate } from '@/utils/dateCalculations';
+import { ageAt, calculateWeekNumber, MAX_END_AGE, eventsOffCalendar, formatDateForInput, parseLocalDate } from '@/utils/dateCalculations';
 import WeekStrip from './WeekStrip';
 import Logo from './Logo';
 
@@ -57,8 +57,8 @@ export default function SetupForm() {
     }
 
     const endAge = parseInt(formData.endAge, 10);
-    if (Number.isNaN(endAge) || endAge < 20 || endAge > 90) {
-      newErrors.endAge = 'End age must be between 20 and 90';
+    if (Number.isNaN(endAge) || endAge < 20 || endAge > MAX_END_AGE) {
+      newErrors.endAge = `End age must be between 20 and ${MAX_END_AGE}`;
     }
 
     setErrors(newErrors);
@@ -111,12 +111,14 @@ export default function SetupForm() {
   const totalWeeks = (Number.isNaN(previewEndAge) ? 90 : previewEndAge) * 52;
   let weeksLived: number | null = null;
   let weeksToGo = 0;
+  let currentAge: number | null = null;
   if (formData.birthDate) {
     const birthDate = parseLocalDate(formData.birthDate);
     if (!Number.isNaN(birthDate.getTime()) && birthDate <= new Date()) {
       // The grid's own week maths, not a flat count of 7-day weeks from birth,
       // which drifts about a day a year and disagreed with the calendar by a
       // week or more for anyone over 30. This week counts as neither.
+      currentAge = ageAt(birthDate, new Date());
       const currentWeek = calculateWeekNumber(birthDate, new Date());
       weeksLived = Math.min(Math.max(currentWeek - 1, 0), totalWeeks);
       weeksToGo = Math.min(Math.max(totalWeeks - currentWeek, 0), totalWeeks);
@@ -184,14 +186,14 @@ export default function SetupForm() {
 
           <div>
             <label htmlFor="endAge" className="block text-sm font-medium text-[var(--ink)] mb-1.5">
-              Life expectancy <span className="text-[var(--muted)] font-normal">(20–90)</span>
+              Life expectancy <span className="text-[var(--muted)] font-normal">(20–{MAX_END_AGE})</span>
             </label>
             <input
               type="number"
               id="endAge"
               name="endAge"
               min="20"
-              max="90"
+              max={MAX_END_AGE}
               value={formData.endAge}
               onChange={handleInputChange}
               className={inputClass(!!errors.endAge)}
@@ -200,6 +202,12 @@ export default function SetupForm() {
             <p className="mt-1.5 text-sm text-[var(--muted)]">
               Determines how many years your calendar spans.
             </p>
+            {/* A hint, not an error: a calendar for someone who has died is fine. */}
+            {currentAge !== null && currentAge >= previewEndAge && (
+              <p role="status" className="mt-1.5 text-sm text-[var(--accent)]">
+                This birth date makes you {currentAge}, so the calendar would end before this week.
+              </p>
+            )}
           </div>
 
           <div>

@@ -17,6 +17,9 @@ import { WeekData, LifeEvent } from '@/types';
 
 export const WEEKS_PER_YEAR = 52;
 
+/** The longest calendar, for setup, import and share links alike. */
+export const MAX_END_AGE = 120;
+
 /**
  * Parse a `YYYY-MM-DD` value from an <input type="date"> as a *local* date.
  * `new Date('YYYY-MM-DD')` parses as UTC midnight, which shifts the calendar
