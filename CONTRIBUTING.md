@@ -99,8 +99,7 @@ Match what's already there rather than importing your own style:
 ### Regenerating the README screenshots
 
 If your change alters the UI enough to make `docs/screenshots/` stale, rerun
-`scripts/screenshots.mjs` — the header comment has the setup steps. Playwright
-is intentionally not a project dependency, so it's a one-time install. The
+`scripts/screenshots.mjs` — the header comment has the setup steps. The
 script seeds a fictional persona; please don't replace it with real data, since
 these images ship in a public repo.
 
