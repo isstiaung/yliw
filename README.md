@@ -88,12 +88,22 @@ Inspired by Tim Urban's [*Your Life in Weeks*](https://waitbutwhy.com/2014/05/li
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/screenshots/calendar.png" alt="The full calendar view with the grid on the left and panels for appearance, print size, data export and recent milestones on the right.">
-      <p align="center"><em>The calendar, with print and theme controls</em></p>
+      <img src="docs/screenshots/calendar.png" alt="The full calendar view with the grid on the left and panels on the right for appearance, categories, print size, export, comparing, sharing, backups and recent milestones.">
+      <p align="center"><em>The calendar, with categories, themes and print sizes</em></p>
     </td>
     <td width="50%">
       <img src="docs/screenshots/poster-dark.png" alt="The same life calendar poster rendered in the dark theme, with cream squares on a near-black background.">
       <p align="center"><em>The same poster in the dark theme</em></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/year.png" alt="A selected week open over the calendar: its dates and milestones, the year around it as 52 large tiles, and a note about the day.">
+      <p align="center"><em>Any week up close, with its year and a note</em></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/compare.png" alt="A close-up of the grid comparing two lives: squares split along the diagonal, one person's milestones above and the other's in the lower corner.">
+      <p align="center"><em>Two lives compared — theirs fill the lower corners</em></p>
     </td>
   </tr>
 </table>
