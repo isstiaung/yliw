@@ -237,9 +237,13 @@ export function overlayEvents(weekData: WeekData[], anchor: Date, events: LifeEv
   return weekData.map((week, i) => (perWeek[i].length > 0 ? { ...week, others: perWeek[i] } : week));
 }
 
-/** Whole weeks two people have both been alive. */
+/**
+ * Whole weeks two people have both been alive: the weeks the younger has
+ * lived, counted the way the grid counts them. A flat count of 7-day weeks
+ * runs ahead of the grid by about a week every five years.
+ */
 export function weeksTogether(a: Date, b: Date, today: Date): number {
-  return Math.max(0, Math.floor(differenceInCalendarDays(today, a > b ? a : b) / 7));
+  return Math.max(0, calculateWeekNumber(a > b ? a : b, today) - 1);
 }
 
 export function generateWeekData(

@@ -418,4 +418,12 @@ describe('comparing two lives', () => {
     expect(weeksTogether(mine, theirs, parseLocalDate('1992-03-26'))).toBe(2);
     expect(weeksTogether(theirs, mine, parseLocalDate('1992-03-01'))).toBe(0);
   });
+
+  it('agrees with the weeks the younger has lived on their own grid', () => {
+    const me = parseLocalDate('1990-05-15');
+    const today = parseLocalDate('2026-12-24');
+    const { lived } = summarizeWeeks(generateWeekData(me, 90, [], today));
+    expect(weeksTogether(me, parseLocalDate('1960-03-01'), today)).toBe(lived);
+    expect(lived).toBe(1903);
+  });
 });
