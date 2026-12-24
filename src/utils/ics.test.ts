@@ -23,6 +23,16 @@ describe('buildIcs', () => {
     expect(out.replace(/\r\n/g, '')).not.toContain('\n');
   });
 
+  it('keeps an id or title with line breaks in it on its own line', () => {
+    const out = ics([ev({ id: 'x\r\nSUMMARY:Injected\r\nBEGIN:VALARM', title: 'Trip\rATTENDEE:mailto:a@example.invalid\u2028X-A:1' })]);
+    const names = out.split('\r\n').filter(Boolean).map(line => line.split(/[:;]/)[0]);
+    expect(names).toEqual([
+      'BEGIN', 'VERSION', 'PRODID', 'CALSCALE', 'METHOD', 'X-WR-CALNAME',
+      'BEGIN', 'UID', 'DTSTAMP', 'DTSTART', 'DTEND', 'SUMMARY', 'TRANSP', 'END', 'END',
+    ]);
+    expect(out).not.toMatch(/[\u2028\r](?!\n)/);
+  });
+
   it('writes all-day dates with an exclusive end', () => {
     const out = ics([ev()]);
     expect(out).toContain('DTSTART;VALUE=DATE:20190617\r\n');

@@ -1,4 +1,4 @@
-import { test, expect, stored } from './fixtures';
+import { test, expect, stored, ALEX } from './fixtures';
 
 test('a note is saved on its week, and shown again there', async ({ calendar: page }) => {
   await page.locator('#week-900').click();
@@ -9,6 +9,50 @@ test('a note is saved on its week, and shown again there', async ({ calendar: pa
   expect(Object.values(JSON.parse((await stored(page))!).notes)).toEqual(['Learned to swim']);
   await page.getByRole('button', { name: 'Previous week' }).click();
   await expect(page.getByLabel('Note for this week')).toHaveValue('Learned to swim');
+});
+
+test('a note still being typed survives a reload, and closing the tab', async ({ page, context }) => {
+  // Stored once, not seeded on every load: the reload has to find what was saved.
+  await page.goto('/');
+  await page.evaluate(data => localStorage.setItem('yliw-user-data', JSON.stringify(data)), ALEX);
+  await page.goto('/calendar');
+  const type = async (week: number, text: string) => {
+    await page.locator(`#week-${week}`).click();
+    await page.getByLabel('Note for this week').click();
+    await page.keyboard.type(text);
+  };
+  // No click elsewhere first: the box never loses focus.
+  await type(900, 'Typed, then reloaded');
+  await page.reload();
+  expect(Object.values(JSON.parse((await stored(page))!).notes)).toEqual(['Typed, then reloaded']);
+
+  await type(901, 'Typed, then closed');
+  await page.close({ runBeforeUnload: true });
+  const reopened = await context.newPage();
+  await reopened.goto('/calendar');
+  expect(Object.values(JSON.parse((await stored(reopened))!).notes)).toEqual(['Typed, then reloaded', 'Typed, then closed']);
+});
+
+test('an open note box follows a change made in another tab', async ({ page, context }) => {
+  await page.goto('/');
+  await page.evaluate(data => localStorage.setItem('yliw-user-data', JSON.stringify(data)), ALEX);
+  await page.goto('/calendar');
+  await page.locator('#week-900').click();
+  const box = page.getByLabel('Note for this week');
+  await box.fill('From the first tab');
+  await page.locator('h1').click();
+  await page.locator('#week-900').click();
+
+  const other = await context.newPage();
+  await other.goto('/calendar');
+  await other.locator('#week-900').click();
+  await other.getByLabel('Note for this week').fill('Rewritten in the second');
+  await other.locator('h1').click();
+
+  // The old text left in the box would be saved over the newer note on leaving it.
+  await expect(box).toHaveValue('Rewritten in the second');
+  await page.locator('h1').click();
+  expect(Object.values(JSON.parse((await stored(page))!).notes)).toEqual(['Rewritten in the second']);
 });
 
 test('Escape while typing keeps the note', async ({ calendar: page }) => {

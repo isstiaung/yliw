@@ -23,6 +23,12 @@ describe('findProblems', () => {
     expect(problems[0]).toMatch(message);
   });
 
+  it('stops for a .env file, which git ignores and the build reads', () => {
+    const problems = findProblems({ ...ready, envFiles: ['.env.local'] });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/\.env\.local would change the build/);
+  });
+
   it('reports every problem at once', () => {
     expect(findProblems({ branch: 'x', changes: '?? y', head: 'a', remoteHead: 'b', ci: 'failure' })).toHaveLength(4);
   });

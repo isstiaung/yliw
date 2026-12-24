@@ -1,4 +1,4 @@
-import { calculateWeekNumber, formatDateForInput, getWeekDate, parseStrictDate } from './dateCalculations';
+import { calculateTotalWeeks, calculateWeekNumber, formatDateForInput, getWeekDate, parseStrictDate } from './dateCalculations';
 
 /**
  * Notes on single weeks, stored by calendar day rather than week number: the
@@ -24,6 +24,21 @@ export function notesByWeek(birthDate: Date, notes: Notes): Map<number, string> 
     byWeek.set(week, earlier ? `${earlier}\n${notes[day]}` : notes[day]);
   }
   return byWeek;
+}
+
+/**
+ * The notes that have a square on a calendar of this length. One written
+ * before a later birth date, or past a shorter end, stays stored and comes
+ * back if the details change again, but nothing shows it meanwhile.
+ */
+export function notesOnCalendar(birthDate: Date, endAge: number, notes: Notes): Notes {
+  const lastWeek = calculateTotalWeeks(endAge);
+  return Object.fromEntries(
+    Object.entries(notes).filter(([day]) => {
+      const week = weekOf(birthDate, day);
+      return week !== null && week >= 1 && week <= lastWeek;
+    })
+  );
 }
 
 /** Set the note for a week, or remove it if the text is blank. */

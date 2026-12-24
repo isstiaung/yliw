@@ -1,6 +1,7 @@
 import { UserData, LifeEvent } from '@/types';
 import { parseCategory } from './categories';
 import { readNotes } from './notes';
+import { MAX_EVENTS, MAX_NAME_LENGTH, MAX_QUOTE_LENGTH, MAX_TITLE_LENGTH } from './limits';
 import { formatDateForInput, mapDateRangeToWeeks, MAX_END_AGE, parseStrictDate } from '@/utils/dateCalculations';
 
 const STORAGE_KEY = 'yliw-user-data';
@@ -166,6 +167,9 @@ export function parseImport(jsonString: string): ImportResult | null {
  */
 const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
+/** Ids go into exported files, so no line breaks or other control characters. */
+const USABLE_ID = /^[^\u0000-\u001f\u007f\u0085\u2028\u2029]{1,100}$/;
+
 const HALF_DAY_MS = 12 * 60 * 60 * 1000;
 
 /**
@@ -180,6 +184,8 @@ const HALF_DAY_MS = 12 * 60 * 60 * 1000;
  */
 function parseStoredDate(value: string): Date | null {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return parseStrictDate(value);
+  // Nothing looser: Date would read "1990" or "5" as a day too.
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return null;
 
   const instant = new Date(value);
   if (Number.isNaN(instant.getTime())) return null;
@@ -198,8 +204,9 @@ function parseStoredDate(value: string): Date | null {
 /**
  * Validate and revive parsed JSON into UserData. Imported files may be
  * hand-edited or from an older version, so nothing is trusted: dates are
- * checked, missing ids regenerated, and week numbers recomputed from the
- * dates rather than read from the file.
+ * checked, missing or repeated ids regenerated, text cut to the lengths the
+ * forms allow, and week numbers recomputed from the dates rather than read
+ * from the file.
  *
  * With `onSkip`, a milestone that cannot be read is reported and left out.
  * Without it, one bad milestone rejects everything, which is right for a share
@@ -211,30 +218,41 @@ export function deserializeUserData(data: unknown, onSkip?: (title: string) => v
 
   if (typeof raw.name !== 'string' || !raw.name.trim()) return null;
   if (typeof raw.birthDate !== 'string') return null;
-  if (typeof raw.endAge !== 'number' || raw.endAge < 1 || raw.endAge > MAX_END_AGE) return null;
+  if (typeof raw.endAge !== 'number' || !Number.isInteger(raw.endAge) || raw.endAge < 1 || raw.endAge > MAX_END_AGE) return null;
 
   const birthDate = parseStoredDate(raw.birthDate);
   if (!birthDate) return null;
 
   const rawEvents = Array.isArray(raw.events) ? raw.events : [];
   const events: LifeEvent[] = [];
+  // Edits and deletes find a milestone by id, so two sharing one would change together.
+  const ids = new Set<string>();
 
-  for (const rawEvent of rawEvents) {
+  for (const [index, rawEvent] of rawEvents.entries()) {
+    if (events.length >= MAX_EVENTS) {
+      if (!onSkip) return null;
+      onSkip(`${(rawEvents.length - index).toLocaleString()} more, past the limit of ${MAX_EVENTS.toLocaleString()}`);
+      break;
+    }
     const e = (typeof rawEvent === 'object' && rawEvent !== null ? rawEvent : {}) as Partial<SerializedEvent>;
     const startDate = typeof e.startDate === 'string' ? parseStoredDate(e.startDate) : null;
     const endDate = typeof e.endDate === 'string' ? parseStoredDate(e.endDate) : null;
-    if (typeof e.title !== 'string' || !startDate || !endDate) {
+    // A milestone that ends before it starts covers no week: it would be counted and never drawn.
+    if (typeof e.title !== 'string' || !startDate || !endDate || endDate < startDate) {
       if (!onSkip) return null;
-      onSkip(typeof e.title === 'string' && e.title ? e.title : 'Untitled');
+      onSkip(typeof e.title === 'string' && e.title ? e.title.slice(0, 80) : 'Untitled');
       continue;
     }
 
     const category = parseCategory(e.category);
     const weekRange = mapDateRangeToWeeks(birthDate, startDate, endDate);
 
+    const id = typeof e.id === 'string' && USABLE_ID.test(e.id) && !ids.has(e.id) ? e.id : crypto.randomUUID();
+    ids.add(id);
+
     events.push({
-      id: typeof e.id === 'string' && e.id ? e.id : crypto.randomUUID(),
-      title: e.title,
+      id,
+      title: e.title.slice(0, MAX_TITLE_LENGTH),
       startDate,
       endDate,
       ...(e.ongoing === true ? { ongoing: true } : {}),
@@ -247,10 +265,10 @@ export function deserializeUserData(data: unknown, onSkip?: (title: string) => v
   }
 
   return {
-    name: raw.name,
+    name: raw.name.slice(0, MAX_NAME_LENGTH),
     birthDate,
     endAge: raw.endAge,
-    quote: typeof raw.quote === 'string' ? raw.quote : '',
+    quote: typeof raw.quote === 'string' ? raw.quote.slice(0, MAX_QUOTE_LENGTH) : '',
     events,
     notes: readNotes(raw.notes),
   };

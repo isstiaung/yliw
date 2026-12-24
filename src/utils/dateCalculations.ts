@@ -59,9 +59,18 @@ const startOfDay = (date: Date): Date => new Date(date.getFullYear(), date.getMo
  * The birthday that starts year `age` of life. date-fns clamps a 29 February
  * birthday to 28 February in common years, and ageAt uses this same function,
  * so the two can never disagree about which row a date falls in.
+ *
+ * The outer startOfDay matters where clocks once skipped midnight on the birth
+ * date (Santiago, Cairo, Beirut…): that day starts at 01:00, and every later
+ * birthday would inherit the hour and count as not yet reached at midnight.
  */
 export function birthdayAt(birthDate: Date, age: number): Date {
-  return addYears(startOfDay(birthDate), age);
+  return startOfDay(addYears(startOfDay(birthDate), age));
+}
+
+/** The last day on a calendar of this length: the day before that birthday. */
+export function lastDayAt(birthDate: Date, endAge: number): Date {
+  return addDays(birthdayAt(birthDate, endAge), -1);
 }
 
 /** Completed years of life on a date: the row it falls in. Negative before birth. */
@@ -184,11 +193,10 @@ export interface LifeStats {
 export function summarizeWeeks(weeks: WeekData[]): LifeStats {
   const lived = weeks.filter(w => w.isPast).length;
   const remaining = weeks.filter(w => !w.isPast && !w.isCurrent).length;
-  return {
-    lived,
-    remaining,
-    percentLived: weeks.length ? Math.round((lived / weeks.length) * 100) : 0,
-  };
+  // Rounded, but never to "100%" with weeks still to come, or "0%" with weeks lived.
+  const rounded = weeks.length ? Math.round((lived / weeks.length) * 100) : 0;
+  const percentLived = lived === 0 ? 0 : lived === weeks.length ? 100 : Math.min(99, Math.max(1, rounded));
+  return { lived, remaining, percentLived };
 }
 
 /**
@@ -229,9 +237,13 @@ export function overlayEvents(weekData: WeekData[], anchor: Date, events: LifeEv
   return weekData.map((week, i) => (perWeek[i].length > 0 ? { ...week, others: perWeek[i] } : week));
 }
 
-/** Whole weeks two people have both been alive. */
+/**
+ * Whole weeks two people have both been alive: the weeks the younger has
+ * lived, counted the way the grid counts them. A flat count of 7-day weeks
+ * runs ahead of the grid by about a week every five years.
+ */
 export function weeksTogether(a: Date, b: Date, today: Date): number {
-  return Math.max(0, Math.floor(differenceInCalendarDays(today, a > b ? a : b) / 7));
+  return Math.max(0, calculateWeekNumber(a > b ? a : b, today) - 1);
 }
 
 export function generateWeekData(

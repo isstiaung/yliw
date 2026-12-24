@@ -62,8 +62,11 @@ export function readPalette(): PosterPalette {
   };
 }
 
+/** Characters XML 1.0 has no way to hold, even escaped: one makes the whole file unreadable. */
+const NOT_XML = /[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu;
+
 const escapeXml = (value: string): string =>
-  value.replace(/[<>&'"]/g, ch =>
+  value.replace(NOT_XML, '').replace(/[<>&'"]/g, ch =>
     ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[ch]!)
   );
 
@@ -91,18 +94,26 @@ export interface PosterOptions {
 const WIDE_CHAR =
   /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|\p{Extended_Pictographic}/u;
 
+const charEms = (char: string): number => (WIDE_CHAR.test(char) ? 1 : 0.55);
+
 export function estimateTextWidth(text: string, fontSize: number): number {
   let ems = 0;
-  for (const char of text) ems += WIDE_CHAR.test(char) ? 1 : 0.55;
+  for (const char of text) ems += charEms(char);
   return ems * fontSize;
 }
 
 /** Shorten text to fit a width, ending in an ellipsis when anything is cut. */
 export function truncateText(text: string, fontSize: number, maxWidth: number): string {
   if (estimateTextWidth(text, fontSize) <= maxWidth) return text;
-  const chars = Array.from(text);
-  while (chars.length > 0 && estimateTextWidth(`${chars.join('')}…`, fontSize) > maxWidth) chars.pop();
-  return `${chars.join('').trimEnd()}…`;
+  // One pass: a name or title from a share link can be any length.
+  let kept = '';
+  let ems = 0;
+  for (const char of text) {
+    if ((ems + charEms(char) + charEms('…')) * fontSize > maxWidth) break;
+    kept += char;
+    ems += charEms(char);
+  }
+  return `${kept.trimEnd()}…`;
 }
 
 /**
@@ -114,23 +125,30 @@ export function wrapText(text: string, fontSize: number, maxWidth: number, maxLi
   const fits = (value: string) => estimateTextWidth(value, fontSize) <= maxWidth;
   const lines: string[] = [];
 
-  for (const paragraph of text.split(/\r?\n/)) {
+  // Only one line past the limit is ever used, so stop there: the text may be
+  // far longer than the poster, and each step below is a single pass over it.
+  paragraphs: for (const paragraph of text.split(/\r?\n/)) {
     let line = '';
     for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      if (lines.length > maxLines) break paragraphs;
       const candidate = line ? `${line} ${word}` : word;
       if (fits(candidate)) {
         line = candidate;
         continue;
       }
       if (line) lines.push(line);
-      let rest = Array.from(word);
-      while (!fits(rest.join(''))) {
-        let take = Math.max(1, rest.length - 1);
-        while (take > 1 && !fits(rest.slice(0, take).join(''))) take--;
-        lines.push(rest.slice(0, take).join(''));
-        rest = rest.slice(take);
+      line = '';
+      let ems = 0;
+      for (const char of word) {
+        if (line && (ems + charEms(char)) * fontSize > maxWidth) {
+          lines.push(line);
+          if (lines.length > maxLines) break paragraphs;
+          line = '';
+          ems = 0;
+        }
+        line += char;
+        ems += charEms(char);
       }
-      line = rest.join('');
     }
     if (line) lines.push(line);
   }

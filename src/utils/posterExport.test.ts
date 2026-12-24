@@ -110,6 +110,15 @@ describe('buildPosterSvg', () => {
 });
 
 describe('attribute escaping', () => {
+  it('drops characters an XML file cannot hold', () => {
+    // A vertical tab is what a paste from a slide deck leaves behind.
+    const svg = svgFor(makeUser({ name: 'Sam\u000bLee', quote: 'a\u0001b\uffffc\ud800d' }));
+    expect(svg).toContain('SamLee');
+    expect(svg).toContain('abcd');
+    expect(svg).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/);
+    expect(svg).not.toMatch(/[\ud800-\udfff]/);
+  });
+
   it('escapes colours from the palette and events, even if validation is bypassed', () => {
     const evil = '"/><script>alert(1)</script><x a="';
     const user = makeUser({
@@ -227,6 +236,15 @@ describe('text helpers', () => {
     expect(lines.length).toBeGreaterThan(1);
     expect(lines.every(line => estimateTextWidth(line, 10) <= 50)).toBe(true);
     expect(lines.join('')).toBe('日本語'.repeat(10));
+  });
+
+  it('handles very long unbroken text in one pass', () => {
+    // Quadratic and cubic before: these took 20 and 45 seconds.
+    expect(truncateText('a'.repeat(200_000), 20, 400)).toMatch(/^a+…$/);
+    const lines = wrapText('a'.repeat(200_000), 20, 900, 3);
+    expect(lines).toHaveLength(3);
+    expect(lines.every(line => estimateTextWidth(line, 20) <= 900)).toBe(true);
+    expect(lines[2]).toMatch(/…$/);
   });
 
   it('terminates even when one character is wider than the line', () => {
