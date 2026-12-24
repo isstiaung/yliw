@@ -12,13 +12,19 @@ import { LifeEvent } from '@/types';
 
 const CRLF = '\r\n';
 
-/** RFC 5545 §3.3.11: backslash, semicolon, comma and newline are escaped. */
+/**
+ * RFC 5545 §3.3.11: backslash, semicolon, comma and newline are escaped.
+ * Every kind of line break counts, and other control characters are dropped:
+ * a bare carriage return left in a value would start a new line of the file,
+ * and whatever followed it would be read as a property of its own.
+ */
 export function escapeText(value: string): string {
   return value
     .replace(/\\/g, '\\\\')
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,')
-    .replace(/\r?\n/g, '\\n');
+    .replace(/\r\n|[\r\n\u0085\u2028\u2029]/g, '\\n')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
 }
 
 /**
@@ -79,7 +85,7 @@ export function buildIcs({ calendarName, events, now = new Date() }: IcsOptions)
     lines.push(
       'BEGIN:VEVENT',
       // Stable per milestone, so re-importing updates rather than duplicates.
-      `UID:${event.id}@yliw`,
+      `UID:${escapeText(event.id)}@yliw`,
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${formatDate(event.startDate)}`,
       // All-day DTEND is exclusive: a milestone ending on the 23rd ends on the 24th.

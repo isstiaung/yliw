@@ -18,16 +18,17 @@ export default function EventForm() {
   /** The open dialog: `{}` to add, or the milestone being edited. */
   const [dialog, setDialog] = useState<{ event?: LifeEvent } | null>(null);
 
-  /** The last deleted milestone, for as long as undo is offered. */
-  const [deleted, setDeleted] = useState<LifeEvent | null>(null);
+  /** The last deleted milestone and where it was, for as long as undo is offered. */
+  const [deleted, setDeleted] = useState<{ event: LifeEvent; index: number } | null>(null);
 
   const handleDeleteEvent = (event: LifeEvent) => {
+    const index = state.userData?.events.findIndex(e => e.id === event.id) ?? -1;
     deleteEvent(event.id);
-    setDeleted(event);
+    setDeleted({ event, index: index === -1 ? Infinity : index });
   };
 
   const undoDelete = () => {
-    if (deleted) restoreEvent(deleted);
+    if (deleted) restoreEvent(deleted.event, deleted.index);
     setDeleted(null);
   };
 
@@ -76,7 +77,6 @@ export default function EventForm() {
               <FaEye className="w-3.5 h-3.5" />
               View life calendar
             </button>
-            <div className="h-5 w-px bg-[var(--line)] hidden sm:block" />
             <CsvImport />
           </div>
 
@@ -162,7 +162,7 @@ export default function EventForm() {
             role="status"
             className="pointer-events-auto mx-auto w-fit max-w-full flex items-center gap-4 rounded-lg bg-[var(--ink)] text-[var(--paper)] px-4 py-3 text-sm shadow-[var(--shadow-card-lg)]"
           >
-            <span className="truncate">Deleted “{deleted.title}”</span>
+            <span className="truncate">Deleted “{deleted.event.title}”</span>
             <button onClick={undoDelete} className="font-medium underline underline-offset-2">
               Undo
             </button>

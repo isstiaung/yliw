@@ -38,7 +38,7 @@ test('lays another life over this one by date or by age, and stores nothing', as
   // Alex turns 30 on the day Sam turns 28.
   const at = (age: number) => page.locator(`#week-${age * 52 + 1}`);
   await expect(at(30)).toHaveAttribute('aria-label', /Sam: Moved to Lisbon/);
-  await expect(page.getByText(/alive together for 1,802 weeks/)).toBeVisible();
+  await expect(page.getByText(/alive together for 1,796 weeks/)).toBeVisible();
   await page.getByLabel('The same age').check();
   await expect(at(28)).toHaveAttribute('aria-label', /Sam: Moved to Lisbon/);
   await expect(at(30)).not.toHaveAttribute('aria-label', /Sam/);

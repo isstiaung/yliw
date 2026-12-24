@@ -37,12 +37,24 @@ async function precache() {
     if (!response || !(response.headers.get('content-type') || '').includes('html')) continue;
     for (const url of (await response.text()).match(ASSET) || []) assets.add(url);
   }
-  // Stylesheets reference the self-hosted fonts.
+  // Stylesheets reference the self-hosted fonts, by paths relative to
+  // themselves (`../media/…`), so each is resolved against its stylesheet.
+  const fonts = new Set();
   for (const url of [...assets].filter(u => u.endsWith('.css'))) {
     const response = await fetch(url);
-    if (response.ok) for (const font of (await response.text()).match(ASSET) || []) assets.add(font);
+    if (!response.ok) continue;
+    for (const [, reference] of (await response.text()).matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
+      const target = new URL(reference, new URL(url, self.location.origin));
+      if (target.origin === self.location.origin && target.pathname.startsWith('/_next/static/')) {
+        fonts.add(target.pathname);
+      }
+    }
   }
   await cache.addAll([...assets]);
+  // Only the Latin files are preloaded by the page. The rest cover other
+  // scripts and are fetched when a name needs them, which offline is too late.
+  // Best effort: one that fails to arrive must not stop the install.
+  await Promise.allSettled([...fonts].filter(font => !assets.has(font)).map(font => cache.add(font)));
 }
 
 self.addEventListener('install', event => {

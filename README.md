@@ -253,7 +253,7 @@ the default palette — if you change one, keep the other in sync.
 | ------------------- | --------------------------------------------- |
 | `npm run dev`       | Dev server at <http://localhost:3000>         |
 | `npm run build`     | Static export to `out/`, then stamp the service worker |
-| `npm run deploy`    | Check this is a tested `main`, build, publish to Cloudflare |
+| `npm run deploy`    | Check this is a tested `main`, reinstall, build, publish to Cloudflare |
 | `npm run start`     | Serve a production build                      |
 | `npm run lint`      | ESLint                                        |
 | `npm run typecheck` | TypeScript, no emit                           |
@@ -276,9 +276,9 @@ your site instead of yliw.isstiaung.me. The preview image is
 
 The public instance at [yliw.isstiaung.me](https://yliw.isstiaung.me) runs
 on Cloudflare Workers static assets, configured in `wrangler.jsonc`. Nothing on
-GitHub deploys it: a maintainer runs `npm ci && npm run deploy`, after
+GitHub deploys it: a maintainer runs `npm run deploy`, after
 `npx wrangler login` once. That stops unless the folder is a clean, up-to-date
-`main` that has passed CI. Running `npx wrangler deploy` directly skips the
+`main` that has passed CI, then reinstalls the locked packages before building. Running `npx wrangler deploy` directly skips the
 check. Forks need their own `name` in `wrangler.jsonc`.
 
 Build with `npm run build` rather than `next build` directly: the `postbuild`
@@ -306,4 +306,4 @@ than opening a public issue.
 
 ## License
 
-[MIT](LICENSE) © Sainath
+[MIT](LICENSE) © Sainath (@isstiaung) and contributors

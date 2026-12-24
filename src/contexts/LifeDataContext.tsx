@@ -16,6 +16,7 @@ import { requestPersistence } from '@/utils/storageProtection';
 import { withNote } from '@/utils/notes';
 import { useToday } from '@/utils/useToday';
 import { mapDateRangeToWeeks, resolveOngoing } from '@/utils/dateCalculations';
+import { MAX_EVENTS } from '@/utils/limits';
 
 /** Everything the setup form edits: the calendar minus its milestones and notes. */
 export type Profile = Omit<UserData, 'events' | 'notes'>;
@@ -37,7 +38,7 @@ type LifeDataAction =
   | { type: 'UPDATE_EVENT'; payload: LifeEvent }
   | { type: 'UPDATE_PROFILE'; payload: Profile }
   | { type: 'SET_NOTE'; payload: { weekNumber: number; text: string } }
-  | { type: 'RESTORE_EVENT'; payload: LifeEvent }
+  | { type: 'RESTORE_EVENT'; payload: { event: LifeEvent; index: number } }
   | { type: 'DELETE_EVENT'; payload: string }
   | { type: 'LOAD_DATA'; payload: { userData: UserData | null; damaged: DamagedData | null } }
   | { type: 'SYNC_DATA'; payload: { userData: UserData | null; damaged: DamagedData | null } }
@@ -60,6 +61,9 @@ function lifeDataReducer(state: LifeDataState, action: LifeDataAction): LifeData
       return {
         ...state,
         userData: action.payload,
+        // A first calendar, whether typed in, imported or copied from a share
+        // link, is past the setup step.
+        currentPhase: state.userData ? state.currentPhase : 'events',
       };
     case 'SET_PHASE':
       return {
@@ -67,7 +71,7 @@ function lifeDataReducer(state: LifeDataState, action: LifeDataAction): LifeData
         currentPhase: action.payload,
       };
     case 'ADD_EVENT': {
-      if (!state.userData) return state;
+      if (!state.userData || state.userData.events.length >= MAX_EVENTS) return state;
 
       const weekRange = mapDateRangeToWeeks(
         state.userData.birthDate,
@@ -129,11 +133,13 @@ function lifeDataReducer(state: LifeDataState, action: LifeDataAction): LifeData
     }
     case 'RESTORE_EVENT': {
       // Undo of a delete. Another tab may have brought it back already.
-      if (!state.userData || state.userData.events.some(e => e.id === action.payload.id)) return state;
-      return {
-        ...state,
-        userData: { ...state.userData, events: [...state.userData.events, action.payload] },
-      };
+      const { event, index } = action.payload;
+      if (!state.userData || state.userData.events.some(e => e.id === event.id)) return state;
+      // Back where it was: order decides which of two equal milestones owns a
+      // shared square, and the order of the list and the legend.
+      const events = [...state.userData.events];
+      events.splice(Math.min(Math.max(index, 0), events.length), 0, event);
+      return { ...state, userData: { ...state.userData, events } };
     }
     case 'DELETE_EVENT': {
       if (!state.userData) return state;
@@ -195,7 +201,7 @@ interface LifeDataContextType {
   updateEvent: (event: LifeEvent) => void;
   updateProfile: (profile: Profile) => void;
   deleteEvent: (eventId: string) => void;
-  restoreEvent: (event: LifeEvent) => void;
+  restoreEvent: (event: LifeEvent, index: number) => void;
   setNote: (weekNumber: number, text: string) => void;
   clearData: () => void;
   /** Another person's calendar, laid over this one. In memory only. */
@@ -278,8 +284,8 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'DELETE_EVENT', payload: eventId });
   };
 
-  const restoreEvent = (event: LifeEvent) => {
-    dispatch({ type: 'RESTORE_EVENT', payload: event });
+  const restoreEvent = (event: LifeEvent, index: number) => {
+    dispatch({ type: 'RESTORE_EVENT', payload: { event, index } });
   };
 
   const setNote = (weekNumber: number, text: string) => {

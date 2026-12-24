@@ -95,6 +95,11 @@ describe('describeWeek', () => {
     expect(describeWeek(1904, 36, 'current')).toBe('Week 1,904, age 36, this week');
   });
 
+  it('names five overlapping milestones at most, then counts the rest', () => {
+    const titles = Array.from({ length: 12 }, (_, i) => `M${i + 1}`);
+    expect(describeWeek(10, 0, 'past', titles)).toBe('Week 10, age 0, lived, M1 and M2 and M3 and M4 and M5 and 7 more');
+  });
+
   it('appends the milestone when there is one', () => {
     expect(describeWeek(1904, 36, 'past', ['Built the company'])).toBe(
       'Week 1,904, age 36, lived, Built the company'

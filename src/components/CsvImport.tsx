@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 import { CSV_TEMPLATE, parseEventsCsv } from '@/utils/csv';
 import { useLifeData } from '@/contexts/LifeDataContext';
 import { FaFileCsv, FaUpload } from 'react-icons/fa';
+import { MAX_EVENTS } from '@/utils/limits';
 
 /**
  * Bulk milestone import: template download, file picker, and the per-row
@@ -35,7 +36,13 @@ export default function CsvImport({ className = '' }: { className?: string }) {
     const { birthDate, endAge } = state.userData;
     const reader = new FileReader();
     reader.onload = () => {
-      const { events, errors } = parseEventsCsv(String(reader.result), birthDate, endAge);
+      const parsed = parseEventsCsv(String(reader.result), birthDate, endAge);
+      const room = Math.max(0, MAX_EVENTS - state.userData!.events.length);
+      const events = parsed.events.slice(0, room);
+      const errors =
+        parsed.events.length > room
+          ? [...parsed.errors, `${parsed.events.length - room} left out: a calendar holds at most ${MAX_EVENTS.toLocaleString()} milestones.`]
+          : parsed.errors;
       events.forEach(event => addEvent(event));
       setMessage({
         text:

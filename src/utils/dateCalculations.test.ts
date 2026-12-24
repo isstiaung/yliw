@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { addDays } from 'date-fns';
 import {
   parseLocalDate,
   formatDateForInput,
@@ -7,6 +8,7 @@ import {
   getWeekDate,
   getWeekEndDate,
   ageAt,
+  lastDayAt,
   generateWeekData,
   mapDateRangeToWeeks,
   getAgeFromWeek,
@@ -137,6 +139,43 @@ describe('birthday-anchored rows (no drift)', () => {
     for (const week of [1, 52, 53, 1904, 4680]) {
       expect(ageAt(birth, getWeekDate(birth, week))).toBe(getAgeFromWeek(week));
     }
+  });
+});
+
+describe('a birth date with no local midnight', () => {
+  // Clocks went from 00:00 to 01:00 on these days, in these zones.
+  it.each([
+    ['America/Sao_Paulo', '2010-10-17'],
+    ['Africa/Cairo', '2023-04-28'],
+    ['America/Santiago', '2022-09-11'],
+  ])('%s, born %s: each birthday starts its own row', (tz, born) => {
+    const original = process.env.TZ;
+    try {
+      process.env.TZ = tz;
+      const birth = parseLocalDate(born);
+      const year = Number(born.slice(0, 4));
+      const sixteenth = parseLocalDate(`${year + 16}${born.slice(4)}`);
+      expect(ageAt(birth, sixteenth)).toBe(16);
+      expect(calculateWeekNumber(birth, sixteenth)).toBe(16 * 52 + 1);
+      for (let week = 1; week <= 90 * 52; week++) {
+        expect(calculateWeekNumber(birth, getWeekDate(birth, week))).toBe(week);
+      }
+    } finally {
+      if (original === undefined) delete process.env.TZ;
+      else process.env.TZ = original;
+    }
+  });
+});
+
+describe('lastDayAt', () => {
+  it.each([
+    ['1990-05-15', '2080-05-14'],
+    ['2000-02-29', '2090-02-27'], // the 90th birthday is kept on 28 February
+  ])('born %s, the last day at 90 is %s, in the last square', (born, last) => {
+    const birth = parseLocalDate(born);
+    expect(formatDateForInput(lastDayAt(birth, 90))).toBe(last);
+    expect(calculateWeekNumber(birth, lastDayAt(birth, 90))).toBe(90 * 52);
+    expect(calculateWeekNumber(birth, addDays(lastDayAt(birth, 90), 1))).toBe(90 * 52 + 1);
   });
 });
 
@@ -310,6 +349,14 @@ describe('summarizeWeeks', () => {
     const stats = summarizeWeeks(generateWeekData(birth, 20, [], parseLocalDate('2026-09-30')));
     expect(stats).toEqual({ lived: 1040, remaining: 0, percentLived: 100 });
   });
+
+  it('never rounds to 100% with weeks left, or to 0% with weeks lived', () => {
+    const today = parseLocalDate('2026-12-24');
+    const nearlyDone = summarizeWeeks(generateWeekData(parseLocalDate('1937-03-01'), 90, [], today));
+    expect(nearlyDone).toEqual({ lived: 4670, remaining: 9, percentLived: 99 });
+    const newborn = summarizeWeeks(generateWeekData(parseLocalDate('2026-09-01'), 90, [], today));
+    expect(newborn).toEqual({ lived: 16, remaining: 4663, percentLived: 1 });
+  });
 });
 
 describe('formatWeekRange', () => {
@@ -370,5 +417,13 @@ describe('comparing two lives', () => {
   it('counts the weeks both have been alive, from the later birth', () => {
     expect(weeksTogether(mine, theirs, parseLocalDate('1992-03-26'))).toBe(2);
     expect(weeksTogether(theirs, mine, parseLocalDate('1992-03-01'))).toBe(0);
+  });
+
+  it('agrees with the weeks the younger has lived on their own grid', () => {
+    const me = parseLocalDate('1990-05-15');
+    const today = parseLocalDate('2026-12-24');
+    const { lived } = summarizeWeeks(generateWeekData(me, 90, [], today));
+    expect(weeksTogether(me, parseLocalDate('1960-03-01'), today)).toBe(lived);
+    expect(lived).toBe(1903);
   });
 });
