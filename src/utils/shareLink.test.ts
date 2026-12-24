@@ -206,6 +206,17 @@ describe('week notes in links', () => {
     expect((await open(true)).notes).toEqual(user().notes);
   });
 
+  it('refuse to make a link too large for anyone to open', async () => {
+    const notes = Object.fromEntries(
+      Array.from({ length: 600 }, (_, i) => [formatDateForInput(new Date(1991, 0, 1 + i * 7)), 'n'.repeat(480)])
+    );
+    const making = encodeShareFragment({ ...user(), notes }, undefined, { includeNotes: true });
+    await expect(making).rejects.toThrow(ShareLinkError);
+    await expect(making).rejects.toThrow(/too large to fit in a link/);
+    // Without the notes the same calendar still fits.
+    await expect(encodeShareFragment({ ...user(), notes })).resolves.toMatch(/^s=/);
+  });
+
   it('leave out a note with no square on the calendar, which the sender cannot see', () => {
     const data = { ...user(), notes: { '1985-01-01': 'Before the birth date', '2019-06-17': 'Rained all day' } };
     expect(toPayload(data, true).w).toEqual({ '2019-06-17': 'Rained all day' });

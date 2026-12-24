@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { UserData } from '@/types';
-import { encodeShareFragment } from '@/utils/shareLink';
+import { encodeShareFragment, ShareLinkError } from '@/utils/shareLink';
 import { notesOnCalendar } from '@/utils/notes';
 import { FaCopy, FaLink, FaLock } from 'react-icons/fa';
 
@@ -28,8 +28,12 @@ export default function ShareControls({ userData, className = '' }: { userData: 
     try {
       const fragment = await encodeShareFragment(userData, protect ? passphrase : undefined, { includeNotes });
       setLink(`${window.location.origin}/view#${fragment}`);
-    } catch {
-      setStatus('Could not create a link in this browser.');
+    } catch (error) {
+      setStatus(
+        error instanceof ShareLinkError
+          ? `${error.message} ${includeNotes ? 'Leave the week notes out, or use' : 'Use'} Export JSON and send the file instead.`
+          : 'Could not create a link in this browser.'
+      );
     } finally {
       setBusy(false);
     }

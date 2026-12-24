@@ -209,7 +209,10 @@ export async function encodeShareFragment(
   passphrase?: string,
   { includeNotes = false }: { includeNotes?: boolean } = {}
 ): Promise<string> {
-  const packed = await compress(new TextEncoder().encode(JSON.stringify(toPayload(user, includeNotes))));
+  const bytes = new TextEncoder().encode(JSON.stringify(toPayload(user, includeNotes)));
+  // Opening refuses anything larger, so making one would hand over a dead link.
+  if (bytes.length > MAX_DECOMPRESSED_BYTES) throw new ShareLinkError('This calendar is too large to fit in a link.');
+  const packed = await compress(bytes);
   if (!passphrase) return `s=${toBase64Url(packed)}`;
 
   const salt = crypto.getRandomValues(new Uint8Array(16));
