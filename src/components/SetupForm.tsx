@@ -6,6 +6,7 @@ import { UserData } from '@/types';
 import { ageAt, calculateWeekNumber, MAX_END_AGE, eventsOffCalendar, formatDateForInput, parseLocalDate } from '@/utils/dateCalculations';
 import WeekStrip from './WeekStrip';
 import Logo from './Logo';
+import { notesOnCalendar } from '@/utils/notes';
 import { MAX_NAME_LENGTH, MAX_QUOTE_LENGTH } from '@/utils/limits';
 
 /**
@@ -84,11 +85,18 @@ export default function SetupForm() {
       // Milestones were checked against the old dates; a new birth date or a
       // shorter span can push some off the grid. Say so rather than hide them.
       const off = eventsOffCalendar(profile.birthDate, profile.endAge, existing.events).length;
+      const shownNotes = (birthDate: Date, endAge: number) =>
+        Object.keys(notesOnCalendar(birthDate, endAge, existing.notes)).length;
+      const hidden = shownNotes(existing.birthDate, existing.endAge) - shownNotes(profile.birthDate, profile.endAge);
+      const affected = [
+        off > 0 && `${off} milestone${off === 1 ? '' : 's'}`,
+        hidden > 0 && `${hidden} week note${hidden === 1 ? '' : 's'}`,
+      ].filter(Boolean);
       if (
-        off > 0 &&
+        affected.length > 0 &&
         !window.confirm(
-          `${off} milestone${off === 1 ? '' : 's'} would fall partly or wholly outside the new calendar ` +
-            'and be cut off or hidden. Save anyway?'
+          `${affected.join(' and ')} would fall partly or wholly outside the new calendar ` +
+            'and be cut off or hidden. Nothing is deleted. Save anyway?'
         )
       ) {
         return;

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  encodeShareFragment, decodeShareFragment, parseFragment, toBase64Url, fromBase64Url, ShareLinkError,
+  encodeShareFragment, decodeShareFragment, parseFragment, toBase64Url, fromBase64Url, toPayload, ShareLinkError,
 } from './shareLink';
 import { parseLocalDate, formatDateForInput } from './dateCalculations';
 import { deserializeUserData } from './localStorage';
@@ -204,6 +204,11 @@ describe('week notes in links', () => {
   it('are left out unless asked for', async () => {
     expect((await open()).notes).toEqual({});
     expect((await open(true)).notes).toEqual(user().notes);
+  });
+
+  it('leave out a note with no square on the calendar, which the sender cannot see', () => {
+    const data = { ...user(), notes: { '1985-01-01': 'Before the birth date', '2019-06-17': 'Rained all day' } };
+    expect(toPayload(data, true).w).toEqual({ '2019-06-17': 'Rained all day' });
   });
 });
 

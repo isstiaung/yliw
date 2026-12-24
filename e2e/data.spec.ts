@@ -52,6 +52,18 @@ test.describe('editing your details', () => {
     expect(saved.events).toHaveLength(3);
   });
 
+  test('warns before hiding a week note, which no milestone would have flagged', async ({ page }) => {
+    await seed(page, { ...ALEX, events: [], notes: { '1990-05-14': 'First steps' } });
+    await page.reload();
+    await page.getByRole('button', { name: 'Edit your details' }).click();
+    await page.getByLabel('Birth date').fill('1991-03-12');
+    let asked = '';
+    page.once('dialog', dialog => { asked = dialog.message(); dialog.dismiss(); });
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    expect(asked).toMatch(/^1 week note would fall/);
+    expect(JSON.parse((await stored(page))!).birthDate).toBe('1990-03-12');
+  });
+
   test('warns before pushing milestones off the calendar, and cancelling changes nothing', async ({ page }) => {
     await page.getByLabel('Birth date').fill('2010-01-01');
     let asked = '';

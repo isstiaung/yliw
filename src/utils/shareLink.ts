@@ -1,6 +1,7 @@
 import { UserData } from '@/types';
 import { formatDateForInput } from './dateCalculations';
 import { deserializeUserData } from './localStorage';
+import { notesOnCalendar } from './notes';
 
 /**
  * Share links that need no server.
@@ -106,6 +107,7 @@ async function decompress(bytes: Uint8Array) {
 
 /** Only what the calendar needs: no ids, no week numbers — both are derived. */
 export function toPayload(user: UserData, includeNotes = false): SharePayload {
+  const notes = notesOnCalendar(user.birthDate, user.endAge, user.notes);
   return {
     v: VERSION,
     n: user.name,
@@ -118,7 +120,8 @@ export function toPayload(user: UserData, includeNotes = false): SharePayload {
       if (ev.category) return [ev.title, start, end, ev.color, ev.icon, ev.ongoing ? 1 : 0, ev.category];
       return ev.ongoing ? [ev.title, start, end, ev.color, ev.icon, 1] : [ev.title, start, end, ev.color, ev.icon];
     }),
-    ...(includeNotes && Object.keys(user.notes).length > 0 ? { w: user.notes } : {}),
+    // Only notes the sender can see: one hidden by a changed birth date would go out unread.
+    ...(includeNotes && Object.keys(notes).length > 0 ? { w: notes } : {}),
   };
 }
 

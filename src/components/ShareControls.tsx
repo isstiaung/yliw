@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { UserData } from '@/types';
 import { encodeShareFragment } from '@/utils/shareLink';
+import { notesOnCalendar } from '@/utils/notes';
 import { FaCopy, FaLink, FaLock } from 'react-icons/fa';
 
 /**
@@ -18,7 +19,7 @@ export default function ShareControls({ userData, className = '' }: { userData: 
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const noteCount = Object.keys(userData.notes).length;
+  const noteCount = Object.keys(notesOnCalendar(userData.birthDate, userData.endAge, userData.notes)).length;
   const tooShort = protect && passphrase.length < 8;
 
   const create = async () => {
