@@ -205,7 +205,10 @@ test('a deleted milestone can be brought back', async ({ page }) => {
   expect(JSON.parse((await stored(page))!).events).toHaveLength(2);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('heading', { name: 'University' })).toBeVisible();
-  expect(JSON.parse((await stored(page))!).events).toHaveLength(3);
+  // First again, where it was: undo puts things back, it does not re-add them.
+  expect(JSON.parse((await stored(page))!).events.map((e: { title: string }) => e.title)).toEqual([
+    'University', 'Built the company', 'Wedding',
+  ]);
 });
 
 test('suggests a backup after a few milestones, and stops once there is one', async ({ page }) => {
