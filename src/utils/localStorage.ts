@@ -1,5 +1,6 @@
 import { UserData, LifeEvent } from '@/types';
 import { parseCategory } from './categories';
+import { FALLBACK_ICON } from './icons';
 import { readNotes } from './notes';
 import { MAX_EVENTS, MAX_NAME_LENGTH, MAX_QUOTE_LENGTH, MAX_TITLE_LENGTH } from './limits';
 import { formatDateForInput, mapDateRangeToWeeks, MAX_END_AGE, parseStrictDate } from '@/utils/dateCalculations';
@@ -257,7 +258,7 @@ export function deserializeUserData(data: unknown, onSkip?: (title: string) => v
       endDate,
       ...(e.ongoing === true ? { ongoing: true } : {}),
       color: typeof e.color === 'string' && HEX_COLOR.test(e.color) ? e.color : '#b4471f',
-      icon: typeof e.icon === 'string' ? e.icon : 'Star',
+      icon: typeof e.icon === 'string' ? e.icon : FALLBACK_ICON,
       ...(category ? { category } : {}),
       startWeekNumber: weekRange.startWeek,
       endWeekNumber: weekRange.endWeek,

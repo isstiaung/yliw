@@ -99,14 +99,12 @@ export default function EventForm() {
                       >
                         <div className="flex items-start justify-between mb-2">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            {event.icon && (
-                              <div
-                                className="w-8 h-8 rounded-full flex items-center justify-center text-white flex-shrink-0"
-                                style={{ backgroundColor: event.color }}
-                              >
-                                <MilestoneIcon name={event.icon} className="w-4 h-4" />
-                              </div>
-                            )}
+                            <div
+                              className="w-8 h-8 rounded-full flex items-center justify-center text-white flex-shrink-0"
+                              style={{ backgroundColor: event.color }}
+                            >
+                              <MilestoneIcon name={event.icon} className="w-4 h-4" />
+                            </div>
                             <h3 className="font-medium text-[var(--ink)] truncate">{event.title}</h3>
                           </div>
                           <div className="flex gap-1 opacity-60 group-hover:opacity-100 transition-opacity">

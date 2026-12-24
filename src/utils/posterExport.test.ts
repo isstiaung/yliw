@@ -270,8 +270,11 @@ describe('milestone icons', () => {
     expect(svgFor(user).match(/<symbol /g)).toHaveLength(1);
   });
 
-  it('draws nothing for an unknown icon, and no defs without milestones', () => {
-    expect(svgFor(makeUser({ events: [milestone({ icon: 'Nope' })] }))).not.toContain('<use');
+  it('draws the star for an unknown icon, as on screen, and no defs without milestones', () => {
+    const star = svgFor(makeUser({ events: [milestone({ icon: 'Star' })] }));
+    const unknown = svgFor(makeUser({ events: [milestone({ icon: 'Nope' })] }));
+    expect(unknown).toContain('<use');
+    expect(unknown).toBe(star);
     expect(svgFor(makeUser())).not.toContain('<defs>');
   });
 });

@@ -11,7 +11,8 @@ interface MilestoneIconProps {
 }
 
 /**
- * Renders a milestone icon by name.
+ * Renders a milestone icon by name, or the fallback icon for a name this
+ * version does not have.
  *
  * The lookup happens inside this stable component and renders through
  * createElement rather than in the caller. Resolving the icon in the caller
@@ -20,7 +21,5 @@ interface MilestoneIconProps {
  * during render, so React cannot rely on its identity across renders.
  */
 export default function MilestoneIcon({ name, className, style }: MilestoneIconProps) {
-  const Icon = getIconComponent(name);
-  if (!Icon) return null;
-  return React.createElement(Icon, { className, style });
+  return React.createElement(getIconComponent(name), { className, style });
 }

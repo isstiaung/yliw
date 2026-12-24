@@ -197,6 +197,23 @@ test('an ongoing milestone is drawn up to this week', async ({ page }) => {
   await expect(page.locator('#week-1904')).not.toHaveAttribute('aria-label', /Current job/);
 });
 
+test('an icon name this version does not have is drawn as a star, and kept', async ({ page }) => {
+  const events = [{ id: 'w', title: 'Wedding', startDate: '2019-06-17', endDate: '2019-06-23', color: '#a63d2f', icon: 'Heart' }];
+  await seedOnce(page, { ...ALEX, events });
+  await page.goto('/');
+  const card = page.getByRole('heading', { name: 'Wedding' }).locator('..');
+  await expect(card.locator('svg')).toHaveCount(1); // not an empty circle
+  await page.goto('/calendar');
+  await expect(page.locator('[aria-label*="Wedding"] svg').first()).toBeVisible();
+  // Drawn differently, stored as it came: a version that knows the name still shows it.
+  await page.locator('#week-900').click();
+  await page.getByLabel('Note for this week').fill('Saved after');
+  await page.getByRole('button', { name: 'Close' }).click();
+  const saved = JSON.parse((await stored(page))!);
+  expect(Object.values(saved.notes)).toEqual(['Saved after']);
+  expect(saved.events[0].icon).toBe('Heart');
+});
+
 test('a deleted milestone can be brought back', async ({ page }) => {
   await seedOnce(page);
   await page.goto('/');

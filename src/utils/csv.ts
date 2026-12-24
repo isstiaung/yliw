@@ -1,7 +1,7 @@
 import { lastDayAt, parseStrictDate } from './dateCalculations';
 import { Category, parseCategory } from './categories';
 import { eventColors } from './eventColors';
-import { iconOptions } from './icons';
+import { FALLBACK_ICON, iconOptions } from './icons';
 import { MAX_TITLE_LENGTH } from './limits';
 
 export interface ParsedCsvEvent {
@@ -114,7 +114,7 @@ function parseCsv(text: string): CsvRow[] {
 
 function resolveIcon(value: string): string {
   const match = iconOptions.find(o => o.name.toLowerCase() === value.trim().toLowerCase());
-  return match ? match.name : 'Star';
+  return match ? match.name : FALLBACK_ICON;
 }
 
 function resolveColor(value: string, rowIndex: number): string {
