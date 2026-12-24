@@ -21,10 +21,23 @@ export default function NoteEditor({ initial, onSave }: NoteEditorProps) {
   const [text, setText] = useState(initial);
   const latest = useRef({ text: initial, saved: initial, onSave });
 
+  // The stored note can change underneath an open box: another tab, or an
+  // import. Show the new one, unless something typed here is not saved yet,
+  // which then wins when the box is left.
+  const [shown, setShown] = useState(initial);
+  if (initial !== shown) {
+    setShown(initial);
+    if (text.trim() === shown.trim()) setText(initial);
+  }
+
   useEffect(() => {
     latest.current.text = text;
     latest.current.onSave = onSave;
   }, [text, onSave]);
+
+  useEffect(() => {
+    latest.current.saved = initial;
+  }, [initial]);
 
   const [flush] = useState(() => () => {
     const { text: current, saved, onSave: save } = latest.current;
