@@ -1,4 +1,4 @@
-import { parseStrictDate } from './dateCalculations';
+import { lastDayAt, parseStrictDate } from './dateCalculations';
 import { Category, parseCategory } from './categories';
 import { eventColors } from './eventColors';
 import { iconOptions } from './icons';
@@ -125,8 +125,7 @@ export function parseEventsCsv(text: string, birthDate: Date, endAge: number, no
   }
 
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const maxDate = new Date(birthDate);
-  maxDate.setFullYear(birthDate.getFullYear() + endAge);
+  const maxDate = lastDayAt(birthDate, endAge);
 
   const cell = (row: string[], key: string): string =>
     columns[key] >= 0 ? (row[columns[key]] ?? '') : '';

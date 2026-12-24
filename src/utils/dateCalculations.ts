@@ -68,6 +68,11 @@ export function birthdayAt(birthDate: Date, age: number): Date {
   return startOfDay(addYears(startOfDay(birthDate), age));
 }
 
+/** The last day on a calendar of this length: the day before that birthday. */
+export function lastDayAt(birthDate: Date, endAge: number): Date {
+  return addDays(birthdayAt(birthDate, endAge), -1);
+}
+
 /** Completed years of life on a date: the row it falls in. Negative before birth. */
 export function ageAt(birthDate: Date, date: Date): number {
   const target = startOfDay(date);

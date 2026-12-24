@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { addDays } from 'date-fns';
 import {
   parseLocalDate,
   formatDateForInput,
@@ -7,6 +8,7 @@ import {
   getWeekDate,
   getWeekEndDate,
   ageAt,
+  lastDayAt,
   generateWeekData,
   mapDateRangeToWeeks,
   getAgeFromWeek,
@@ -162,6 +164,18 @@ describe('a birth date with no local midnight', () => {
       if (original === undefined) delete process.env.TZ;
       else process.env.TZ = original;
     }
+  });
+});
+
+describe('lastDayAt', () => {
+  it.each([
+    ['1990-05-15', '2080-05-14'],
+    ['2000-02-29', '2090-02-27'], // the 90th birthday is kept on 28 February
+  ])('born %s, the last day at 90 is %s, in the last square', (born, last) => {
+    const birth = parseLocalDate(born);
+    expect(formatDateForInput(lastDayAt(birth, 90))).toBe(last);
+    expect(calculateWeekNumber(birth, lastDayAt(birth, 90))).toBe(90 * 52);
+    expect(calculateWeekNumber(birth, addDays(lastDayAt(birth, 90), 1))).toBe(90 * 52 + 1);
   });
 });
 

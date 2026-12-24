@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLifeData } from '@/contexts/LifeDataContext';
 import { LifeEvent } from '@/types';
-import { formatEventDates, mapDateRangeToWeeks, parseLocalDate, formatDateForInput } from '@/utils/dateCalculations';
+import { formatEventDates, lastDayAt, mapDateRangeToWeeks, parseLocalDate, formatDateForInput } from '@/utils/dateCalculations';
 import { categories, Category, categoryOfIcon } from '@/utils/categories';
 import { eventColors } from '@/utils/eventColors';
 import IconPicker from './IconPicker';
@@ -111,8 +111,8 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
 
       if (state.userData) {
         const birthDate = state.userData.birthDate;
-        const maxDate = new Date(birthDate);
-        maxDate.setFullYear(birthDate.getFullYear() + state.userData.endAge);
+        // The birthday at the end age is the first day off the grid.
+        const maxDate = lastDayAt(birthDate, state.userData.endAge);
         
         if (startDate < birthDate) {
           newErrors.startDate = 'Start date cannot be before your birth date';

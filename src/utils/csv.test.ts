@@ -152,6 +152,11 @@ describe('parseEventsCsv — rejection and partial import', () => {
     expect(errors[0]).toMatch(/ends after age 90/);
   });
 
+  it('takes the last day of the calendar, but not the birthday after it', () => {
+    expect(parse(`${header}\nLast,2080-03-11,2080-03-11`).errors).toEqual([]);
+    expect(parse(`${header}\nPast,2080-03-12,2080-03-12`).errors[0]).toMatch(/ends after age 90/);
+  });
+
   it('accepts an event on the birth date itself', () => {
     const { events, errors } = parse(`${header}\nBorn,1990-03-12`);
     expect(errors).toEqual([]);
