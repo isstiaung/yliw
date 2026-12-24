@@ -6,6 +6,9 @@ import { UserData } from '@/types';
 import { ageAt, calculateWeekNumber, MAX_END_AGE, eventsOffCalendar, formatDateForInput, parseLocalDate } from '@/utils/dateCalculations';
 import WeekStrip from './WeekStrip';
 import Logo from './Logo';
+import ImportBackup from './ImportBackup';
+import { notesOnCalendar } from '@/utils/notes';
+import { MAX_NAME_LENGTH, MAX_QUOTE_LENGTH } from '@/utils/limits';
 
 /**
  * The first step for a new calendar, and the way back to change its details
@@ -83,11 +86,18 @@ export default function SetupForm() {
       // Milestones were checked against the old dates; a new birth date or a
       // shorter span can push some off the grid. Say so rather than hide them.
       const off = eventsOffCalendar(profile.birthDate, profile.endAge, existing.events).length;
+      const shownNotes = (birthDate: Date, endAge: number) =>
+        Object.keys(notesOnCalendar(birthDate, endAge, existing.notes)).length;
+      const hidden = shownNotes(existing.birthDate, existing.endAge) - shownNotes(profile.birthDate, profile.endAge);
+      const affected = [
+        off > 0 && `${off} milestone${off === 1 ? '' : 's'}`,
+        hidden > 0 && `${hidden} week note${hidden === 1 ? '' : 's'}`,
+      ].filter(Boolean);
       if (
-        off > 0 &&
+        affected.length > 0 &&
         !window.confirm(
-          `${off} milestone${off === 1 ? '' : 's'} would fall partly or wholly outside the new calendar ` +
-            'and be cut off or hidden. Save anyway?'
+          `${affected.join(' and ')} would fall partly or wholly outside the new calendar ` +
+            'and be cut off or hidden. Nothing is deleted. Save anyway?'
         )
       ) {
         return;
@@ -161,6 +171,7 @@ export default function SetupForm() {
               type="text"
               id="name"
               name="name"
+              maxLength={MAX_NAME_LENGTH}
               value={formData.name}
               onChange={handleInputChange}
               className={inputClass(!!errors.name)}
@@ -217,6 +228,7 @@ export default function SetupForm() {
             <textarea
               id="quote"
               name="quote"
+              maxLength={MAX_QUOTE_LENGTH}
               value={formData.quote}
               onChange={handleInputChange}
               rows={3}
@@ -247,6 +259,7 @@ export default function SetupForm() {
         <p className="mt-6 text-xs text-[var(--muted)] text-center">
           Stored locally in your browser — never sent to any server.
         </p>
+        {!existing && <ImportBackup />}
       </div>
     </div>
   );

@@ -87,6 +87,30 @@ describe('parseEventsCsv — CSV syntax', () => {
     expect(events.length).toBe(1);
   });
 
+  it('reads a file a spreadsheet saved with semicolons or tabs', () => {
+    for (const mark of [';', '\t']) {
+      const { events, errors } = parse(['title', 'start_date', 'end_date'].join(mark) + '\n' + ['Trip, the long one', '2019-05-18', '2019-06-01'].join(mark));
+      expect(errors).toEqual([]);
+      expect(events.map(e => e.title)).toEqual(['Trip, the long one']);
+    }
+  });
+
+  it('treats a quote inside a field as a character, not the start of a quoted field', () => {
+    const { events, errors } = parse(`${header}\nGrew 6" taller,2010-01-01\nSchool,2011-01-01\nWork,2012-01-01`);
+    expect(errors).toEqual([]);
+    expect(events.map(e => e.title)).toEqual(['Grew 6" taller', 'School', 'Work']);
+  });
+
+  it('numbers rows by their line in the file, past blank lines and titles of several lines', () => {
+    const { errors } = parse(`${header}\n\n\nGood,2019-05-18\n"Two\nlines",2019-05-19\nBad,not-a-date`);
+    expect(errors).toEqual([expect.stringMatching(/^Row 7 \(Bad\)/)]);
+  });
+
+  it('says what a date should look like, and what it found instead', () => {
+    const { errors } = parse(`${header}\nUniversity,9/1/2010,6/15/2014`);
+    expect(errors).toEqual(['Row 2 (University): start date must be YYYY-MM-DD, such as 2010-09-01, not "9/1/2010".']);
+  });
+
   it('skips blank lines rather than reporting them as errors', () => {
     const { events, errors } = parse(`${header}\n\nA,2019-05-18,,#abc,Star\n\n`);
     expect(errors).toEqual([]);
@@ -150,6 +174,11 @@ describe('parseEventsCsv — rejection and partial import', () => {
   it('rejects an event ending after the life expectancy', () => {
     const { errors } = parse(`${header}\nA,2085-01-01,2085-06-01`);
     expect(errors[0]).toMatch(/ends after age 90/);
+  });
+
+  it('takes the last day of the calendar, but not the birthday after it', () => {
+    expect(parse(`${header}\nLast,2080-03-11,2080-03-11`).errors).toEqual([]);
+    expect(parse(`${header}\nPast,2080-03-12,2080-03-12`).errors[0]).toMatch(/ends after age 90/);
   });
 
   it('accepts an event on the birth date itself', () => {

@@ -12,6 +12,33 @@ test('links a valid manifest whose icons all load', async ({ page, request }) =>
   }
 });
 
+test('keeps every font the stylesheet names, not only the ones the first page used', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+    }
+  });
+  const fonts = await page.evaluate(async () => {
+    const cached = new Set<string>();
+    for (const name of await caches.keys()) {
+      for (const request of await (await caches.open(name)).keys()) cached.add(new URL(request.url).pathname);
+    }
+    const wanted = new Set<string>();
+    for (const sheet of document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')) {
+      const css = await (await fetch(sheet.href)).text();
+      for (const [, reference] of css.matchAll(/url\(["']?([^"')]+)["']?\)/g)) {
+        const path = new URL(reference, sheet.href).pathname;
+        if (path.endsWith('.woff2')) wanted.add(path);
+      }
+    }
+    return { wanted: wanted.size, missing: [...wanted].filter(path => !cached.has(path)) };
+  });
+  expect(fonts.wanted).toBeGreaterThan(5); // more than the preloaded Latin files
+  expect(fonts.missing).toEqual([]);
+});
+
 test('works offline after a single visit', async ({ page, context }) => {
   await seed(page);
   await page.goto('/calendar');

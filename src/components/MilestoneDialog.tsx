@@ -3,11 +3,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLifeData } from '@/contexts/LifeDataContext';
 import { LifeEvent } from '@/types';
-import { formatEventDates, mapDateRangeToWeeks, parseLocalDate, formatDateForInput } from '@/utils/dateCalculations';
+import { formatEventDates, lastDayAt, mapDateRangeToWeeks, parseLocalDate, formatDateForInput } from '@/utils/dateCalculations';
 import { categories, Category, categoryOfIcon } from '@/utils/categories';
 import { eventColors } from '@/utils/eventColors';
 import IconPicker from './IconPicker';
 import MilestoneIcon from './MilestoneIcon';
+import { MAX_EVENTS, MAX_TITLE_LENGTH } from '@/utils/limits';
 
 interface EventFormData {
   title: string;
@@ -87,6 +88,8 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
 
     if (!formData.title.trim()) {
       newErrors.title = 'Title is required';
+    } else if (!event && state.userData && state.userData.events.length >= MAX_EVENTS) {
+      newErrors.title = `A calendar holds at most ${MAX_EVENTS.toLocaleString()} milestones`;
     }
 
     if (!formData.startDate) {
@@ -111,8 +114,8 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
 
       if (state.userData) {
         const birthDate = state.userData.birthDate;
-        const maxDate = new Date(birthDate);
-        maxDate.setFullYear(birthDate.getFullYear() + state.userData.endAge);
+        // The birthday at the end age is the first day off the grid.
+        const maxDate = lastDayAt(birthDate, state.userData.endAge);
         
         if (startDate < birthDate) {
           newErrors.startDate = 'Start date cannot be before your birth date';
@@ -213,6 +216,7 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
                 type="text"
                 id="title"
                 name="title"
+                maxLength={MAX_TITLE_LENGTH}
                 value={formData.title}
                 onChange={handleInputChange}
                 className={inputClass(!!errors.title)}

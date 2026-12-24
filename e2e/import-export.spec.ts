@@ -14,6 +14,23 @@ test('CSV import keeps good rows and reports bad ones by line', async ({ page })
   expect(JSON.parse((await stored(page))!).events).toHaveLength(1);
 });
 
+test('a backup can be restored where there is no calendar yet', async ({ page }) => {
+  await page.goto('/');
+  const backup = JSON.stringify({
+    name: 'Alex Rivera', birthDate: '1990-03-12', endAge: 90, quote: '', notes: { '2019-06-17': 'Rained all day' },
+    events: [{ id: 'u', title: 'University', startDate: '2008-09-15', endDate: '2012-06-10', color: '#33718f', icon: 'Graduation' }],
+  });
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+    name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(backup),
+  });
+  await expect(page.getByRole('heading', { name: "Alex Rivera's milestones" })).toBeVisible();
+  const saved = JSON.parse((await stored(page))!);
+  expect(saved.events).toHaveLength(1);
+  expect(saved.notes).toEqual({ '2019-06-17': 'Rained all day' });
+  // The file it came from is the backup, so there is nothing to remind about.
+  await expect(page.getByText(/aren't backed up/)).toHaveCount(0);
+});
+
 test.describe('exports', () => {
   const download = async (page: import('@playwright/test').Page, name: RegExp) => {
     const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name }).click()]);
