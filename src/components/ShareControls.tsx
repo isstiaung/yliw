@@ -15,7 +15,12 @@ export default function ShareControls({ userData, className = '' }: { userData: 
   const [protect, setProtect] = useState(false);
   const [includeNotes, setIncludeNotes] = useState(false);
   const [passphrase, setPassphrase] = useState('');
-  const [link, setLink] = useState<string | null>(null);
+  // A link is a copy of the calendar as it was. Remembering which calendar it
+  // was made from takes it off the screen as soon as anything is edited, so
+  // Copy link can never hand over a title or note that has since been removed.
+  const [made, setMade] = useState<{ link: string; from: UserData } | null>(null);
+  const link = made?.from === userData ? made.link : null;
+  const stale = made !== null && link === null;
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -27,7 +32,7 @@ export default function ShareControls({ userData, className = '' }: { userData: 
     setStatus(null);
     try {
       const fragment = await encodeShareFragment(userData, protect ? passphrase : undefined, { includeNotes });
-      setLink(`${window.location.origin}/view#${fragment}`);
+      setMade({ link: `${window.location.origin}/view#${fragment}`, from: userData });
     } catch (error) {
       setStatus(
         error instanceof ShareLinkError
@@ -51,7 +56,7 @@ export default function ShareControls({ userData, className = '' }: { userData: 
 
   // Any change to the options invalidates a link already shown.
   const reset = () => {
-    setLink(null);
+    setMade(null);
     setStatus(null);
   };
 
@@ -134,9 +139,9 @@ export default function ShareControls({ userData, className = '' }: { userData: 
           : `Anyone with this link can see your name, birth date and milestones${includeNotes ? ', and your week notes' : ''}. Nothing is uploaded: the calendar lives inside the link itself.`}
       </p>
 
-      {status && (
+      {(stale || status) && (
         <p role="status" className="mt-2 text-xs text-[var(--accent)]">
-          {status}
+          {stale ? 'Your calendar has changed since that link was made. Create a new one.' : status}
         </p>
       )}
     </div>

@@ -42,6 +42,16 @@ test('a protected link needs the right passphrase', async ({ calendar, browser }
   await expect(viewer.getByRole('heading', { level: 1 })).toHaveText("Alex Rivera's Life in Weeks");
 });
 
+test('a link goes off the screen once the calendar it was made from changes', async ({ calendar: page }) => {
+  await createLink(page);
+  await page.locator('#week-900').click();
+  await page.getByLabel('Note for this week').fill('Written after the link');
+  await page.getByRole('button', { name: 'Close' }).click();
+  // Copy link would otherwise still copy the calendar as it was.
+  await expect(page.getByLabel('Share link')).toHaveCount(0);
+  await expect(page.getByText('Your calendar has changed since that link was made.')).toBeVisible();
+});
+
 test('saving a copy with no calendar of your own just saves it', async ({ calendar, browser }) => {
   const link = await createLink(calendar);
   const viewer = await (await browser.newContext()).newPage();
