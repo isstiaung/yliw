@@ -30,16 +30,16 @@ branches, and fixes land on `main`.
 
 ## Reporting a vulnerability
 
-Report it by [opening an issue](https://github.com/isstiaung/yliw/issues/new).
-yliw has no server and holds nobody's data, so most reports — a weakness in
-how protected links are encrypted, say, or a reachable dependency advisory —
-are fine to discuss in public.
+Report it privately through GitHub:
+[open a private report](https://github.com/isstiaung/yliw/security/advisories/new),
+or choose **Report a vulnerability** on the repository's Security tab. Only the
+maintainer sees it, so a working exploit stays out of public view until a fix
+has shipped. That matters most for anything that could be used against someone
+else, such as script injection through a crafted share link or import file.
 
-**If the issue could be used against someone else**, such as script injection
-through a crafted share link or import file, please do not post the details.
-Open an issue that says only that you have a security report and how to reach
-you, and the maintainer will get in touch to take it from there. That keeps a
-working exploit out of public view until a fix has shipped.
+yliw has no server and holds nobody's data, so a weakness that cannot be turned
+on another person — a reachable dependency advisory, say — is also fine as an
+ordinary [issue](https://github.com/isstiaung/yliw/issues/new).
 
 There is deliberately no email address here: a public inbox in a public repo
 is a spam magnet.

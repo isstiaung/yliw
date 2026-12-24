@@ -306,4 +306,4 @@ than opening a public issue.
 
 ## License
 
-[MIT](LICENSE) © Sainath
+[MIT](LICENSE) © Sainath (@isstiaung) and contributors
