@@ -6,6 +6,7 @@ import { UserData } from '@/types';
 import { ageAt, calculateWeekNumber, MAX_END_AGE, eventsOffCalendar, formatDateForInput, parseLocalDate } from '@/utils/dateCalculations';
 import WeekStrip from './WeekStrip';
 import Logo from './Logo';
+import ImportBackup from './ImportBackup';
 import { notesOnCalendar } from '@/utils/notes';
 import { MAX_NAME_LENGTH, MAX_QUOTE_LENGTH } from '@/utils/limits';
 
@@ -258,6 +259,7 @@ export default function SetupForm() {
         <p className="mt-6 text-xs text-[var(--muted)] text-center">
           Stored locally in your browser — never sent to any server.
         </p>
+        {!existing && <ImportBackup />}
       </div>
     </div>
   );
