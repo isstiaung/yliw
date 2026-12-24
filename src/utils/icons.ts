@@ -143,10 +143,20 @@ export const iconOptions: IconOption[] = [
   { name: 'Feather', icon: FaFeather, category: 'Special' },
 ];
 
-/** Resolve a stored icon name to its component, or null if unknown. */
-export function getIconComponent(iconName: string): IconType | null {
+/** What stands in for an icon name this version does not have. */
+export const FALLBACK_ICON = 'Star';
+
+/**
+ * Resolve a stored icon name to its component.
+ *
+ * A name can be unknown: a backup edited by hand, or one written by a version
+ * with more icons. It is drawn as the fallback rather than as an empty circle,
+ * and the stored name is left alone, so a version that does know it still
+ * shows the right one.
+ */
+export function getIconComponent(iconName: string): IconType {
   const iconOption = iconOptions.find(option => option.name === iconName);
-  return iconOption ? iconOption.icon : null;
+  return iconOption ? iconOption.icon : FaStar;
 }
 
 export interface SvgNode {
@@ -184,17 +194,15 @@ const shapeCache = new Map<string, IconShape | null>();
  * reads its data without rendering anything. That shape is react-icons'
  * internals, not its API: anything unexpected gives null and the poster just
  * leaves the icon out. A test checks every icon in the catalogue still yields one.
+ * An unknown name gives the fallback's shape, as on screen.
  */
 export function getIconShape(iconName: string): IconShape | null {
   if (shapeCache.has(iconName)) return shapeCache.get(iconName)!;
   let shape: IconShape | null = null;
-  const Icon = getIconComponent(iconName);
-  if (Icon) {
-    const element = Icon({}) as ReactElement<{ attr?: { viewBox?: unknown }; children?: ReactNode }> | null;
-    const viewBox = isValidElement(element) ? element.props.attr?.viewBox : undefined;
-    const nodes = isValidElement(element) ? toSvgNodes(element.props.children) : [];
-    if (typeof viewBox === 'string' && nodes.length > 0) shape = { viewBox, nodes };
-  }
+  const element = getIconComponent(iconName)({}) as ReactElement<{ attr?: { viewBox?: unknown }; children?: ReactNode }> | null;
+  const viewBox = isValidElement(element) ? element.props.attr?.viewBox : undefined;
+  const nodes = isValidElement(element) ? toSvgNodes(element.props.children) : [];
+  if (typeof viewBox === 'string' && nodes.length > 0) shape = { viewBox, nodes };
   shapeCache.set(iconName, shape);
   return shape;
 }

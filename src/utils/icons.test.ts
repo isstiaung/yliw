@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getIconShape, iconOptions } from './icons';
+import { FALLBACK_ICON, getIconShape, iconOptions } from './icons';
 
 describe('getIconShape', () => {
   // The poster reads shapes out of react-icons' element tree, which is that
@@ -18,7 +18,10 @@ describe('getIconShape', () => {
     expect(path.attrs.d).toMatch(/^M/);
   });
 
-  it('returns null for an unknown icon', () => {
-    expect(getIconShape('Nope')).toBeNull();
+  it('draws the fallback for a name it does not know, not nothing', () => {
+    for (const unknown of ['Nope', '', 'star']) {
+      expect(getIconShape(unknown)).toEqual(getIconShape(FALLBACK_ICON));
+    }
+    expect(getIconShape(FALLBACK_ICON)).not.toBeNull();
   });
 });
