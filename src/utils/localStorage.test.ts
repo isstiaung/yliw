@@ -5,6 +5,7 @@ import {
 } from './localStorage';
 import { parseLocalDate, formatDateForInput, calculateWeekNumber } from './dateCalculations';
 import { UserData } from '@/types';
+import { MAX_EVENTS, MAX_NAME_LENGTH, MAX_QUOTE_LENGTH, MAX_TITLE_LENGTH } from './limits';
 
 /** Minimal in-memory Storage stand-in; this module is browser-only. */
 class MemoryStorage {
@@ -152,6 +153,60 @@ describe('deserialisation is defensive', () => {
 
   it('still rejects the whole of a share link when one milestone is malformed', () => {
     expect(deserializeUserData(oneBad)).toBeNull();
+  });
+
+  describe('a file or link nobody has checked', () => {
+    const base = { name: 'Alex Rivera', birthDate: '1990-03-12', endAge: 90 };
+    const event = (over: object = {}) => ({ title: 'First job', startDate: '2012-01-01', endDate: '2013-01-01', ...over });
+    const read = (over: object) => parseImport(JSON.stringify({ ...base, ...over }));
+
+    it('gives a repeated id a new one, so editing one milestone leaves the other alone', () => {
+      const { userData, skipped } = read({ events: [event({ id: 'a1' }), event({ id: 'a1', title: 'Second job' })] })!;
+      const [first, second] = userData.events.map(e => e.id);
+      expect(first).toBe('a1');
+      expect(second).not.toBe('a1');
+      expect(skipped).toEqual([]);
+    });
+
+    it('replaces an id holding line breaks, which would end up in exported files', () => {
+      const { userData } = read({ events: [event({ id: 'x\r\nSUMMARY:Injected' })] })!;
+      expect(userData.events[0].id).toMatch(/^[\w-]+$/);
+    });
+
+    it('leaves out a milestone that ends before it starts', () => {
+      const { userData, skipped } = read({ events: [event({ title: 'Backwards', startDate: '2012-06-01', endDate: '2010-06-01' }), event()] })!;
+      expect(userData.events.map(e => e.title)).toEqual(['First job']);
+      expect(skipped).toEqual(['Backwards']);
+    });
+
+    it.each([
+      ['a birth date that is not a day', { birthDate: '+275760-09-13T00:00:00.000Z' }],
+      ['a bare year as a birth date', { birthDate: '1990' }],
+      ['a fractional end age', { endAge: 90.5 }],
+    ])('rejects %s', (_, over) => {
+      expect(read(over)).toBeNull();
+    });
+
+    it('does not read a bare number as a milestone date', () => {
+      expect(read({ events: [event({ title: 'Five', startDate: '5' })] })!.skipped).toEqual(['Five']);
+    });
+
+    it('cuts text to the lengths the forms allow', () => {
+      const { userData } = read({
+        name: 'N'.repeat(5000), quote: 'Q'.repeat(5000), events: [event({ title: 'T'.repeat(250_000) })],
+      })!;
+      expect(userData.name).toHaveLength(MAX_NAME_LENGTH);
+      expect(userData.quote).toHaveLength(MAX_QUOTE_LENGTH);
+      expect(userData.events[0].title).toHaveLength(MAX_TITLE_LENGTH);
+    });
+
+    it('stops at the most milestones a calendar holds, and says how many were left out', () => {
+      const events = Array.from({ length: MAX_EVENTS + 7 }, (_, i) => event({ id: `e${i}` }));
+      const { userData, skipped } = read({ events })!;
+      expect(userData.events).toHaveLength(MAX_EVENTS);
+      expect(skipped).toEqual(['7 more, past the limit of 1,000']);
+      expect(deserializeUserData({ ...base, events })).toBeNull(); // a share link
+    });
   });
 
   it('generates an id for an event that has none', () => {

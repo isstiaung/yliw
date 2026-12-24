@@ -2,6 +2,7 @@ import { lastDayAt, parseStrictDate } from './dateCalculations';
 import { Category, parseCategory } from './categories';
 import { eventColors } from './eventColors';
 import { iconOptions } from './icons';
+import { MAX_TITLE_LENGTH } from './limits';
 
 export interface ParsedCsvEvent {
   title: string;
@@ -174,7 +175,7 @@ export function parseEventsCsv(text: string, birthDate: Date, endAge: number, no
 
     const category = parseCategory(cell(row, 'category'));
     events.push({
-      title,
+      title: title.slice(0, MAX_TITLE_LENGTH),
       startDate,
       endDate,
       ...(ongoing ? { ongoing } : {}),

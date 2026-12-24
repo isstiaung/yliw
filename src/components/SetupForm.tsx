@@ -6,6 +6,7 @@ import { UserData } from '@/types';
 import { ageAt, calculateWeekNumber, MAX_END_AGE, eventsOffCalendar, formatDateForInput, parseLocalDate } from '@/utils/dateCalculations';
 import WeekStrip from './WeekStrip';
 import Logo from './Logo';
+import { MAX_NAME_LENGTH, MAX_QUOTE_LENGTH } from '@/utils/limits';
 
 /**
  * The first step for a new calendar, and the way back to change its details
@@ -161,6 +162,7 @@ export default function SetupForm() {
               type="text"
               id="name"
               name="name"
+              maxLength={MAX_NAME_LENGTH}
               value={formData.name}
               onChange={handleInputChange}
               className={inputClass(!!errors.name)}
@@ -217,6 +219,7 @@ export default function SetupForm() {
             <textarea
               id="quote"
               name="quote"
+              maxLength={MAX_QUOTE_LENGTH}
               value={formData.quote}
               onChange={handleInputChange}
               rows={3}

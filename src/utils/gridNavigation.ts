@@ -75,6 +75,8 @@ export function weekAtPoint(
   return clamp((row - 1) * WEEKS_PER_ROW + column, total);
 }
 
+const MAX_TITLES_IN_LABEL = 5;
+
 /** Screen-reader description of a week; also the cell's accessible name. */
 export function describeWeek(
   weekNumber: number,
@@ -85,6 +87,9 @@ export function describeWeek(
 ): string {
   const stateLabel =
     state === 'current' ? 'this week' : state === 'past' ? 'lived' : 'not yet lived';
-  const suffix = (eventTitles.length ? `, ${eventTitles.join(' and ')}` : '') + (hasNote ? ', has a note' : '');
+  // Every square carries this, so it is kept short however much overlaps there.
+  const named = eventTitles.slice(0, MAX_TITLES_IN_LABEL);
+  if (eventTitles.length > named.length) named.push(`${eventTitles.length - named.length} more`);
+  const suffix = (named.length ? `, ${named.join(' and ')}` : '') + (hasNote ? ', has a note' : '');
   return `Week ${weekNumber.toLocaleString()}, age ${age}, ${stateLabel}${suffix}`;
 }

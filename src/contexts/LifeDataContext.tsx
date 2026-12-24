@@ -16,6 +16,7 @@ import { requestPersistence } from '@/utils/storageProtection';
 import { withNote } from '@/utils/notes';
 import { useToday } from '@/utils/useToday';
 import { mapDateRangeToWeeks, resolveOngoing } from '@/utils/dateCalculations';
+import { MAX_EVENTS } from '@/utils/limits';
 
 /** Everything the setup form edits: the calendar minus its milestones and notes. */
 export type Profile = Omit<UserData, 'events' | 'notes'>;
@@ -67,7 +68,7 @@ function lifeDataReducer(state: LifeDataState, action: LifeDataAction): LifeData
         currentPhase: action.payload,
       };
     case 'ADD_EVENT': {
-      if (!state.userData) return state;
+      if (!state.userData || state.userData.events.length >= MAX_EVENTS) return state;
 
       const weekRange = mapDateRangeToWeeks(
         state.userData.birthDate,

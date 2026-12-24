@@ -8,6 +8,7 @@ import { categories, Category, categoryOfIcon } from '@/utils/categories';
 import { eventColors } from '@/utils/eventColors';
 import IconPicker from './IconPicker';
 import MilestoneIcon from './MilestoneIcon';
+import { MAX_EVENTS, MAX_TITLE_LENGTH } from '@/utils/limits';
 
 interface EventFormData {
   title: string;
@@ -87,6 +88,8 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
 
     if (!formData.title.trim()) {
       newErrors.title = 'Title is required';
+    } else if (!event && state.userData && state.userData.events.length >= MAX_EVENTS) {
+      newErrors.title = `A calendar holds at most ${MAX_EVENTS.toLocaleString()} milestones`;
     }
 
     if (!formData.startDate) {
@@ -213,6 +216,7 @@ export default function MilestoneDialog({ event, day, onClose }: MilestoneDialog
                 type="text"
                 id="title"
                 name="title"
+                maxLength={MAX_TITLE_LENGTH}
                 value={formData.title}
                 onChange={handleInputChange}
                 className={inputClass(!!errors.title)}
