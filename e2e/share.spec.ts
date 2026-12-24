@@ -60,6 +60,9 @@ test('saving a copy with no calendar of your own just saves it', async ({ calend
   await expect(viewer).toHaveURL(/\/calendar$/);
   await expect(viewer.getByRole('button', { name: 'Start over' })).toBeVisible();
   await expect.poll(async () => JSON.parse((await stored(viewer))!).name).toBe('Alex Rivera');
+  // Back to the milestones, not to the setup form the visitor never filled in.
+  await viewer.getByRole('button', { name: 'Milestones', exact: true }).click();
+  await expect(viewer.getByRole('heading', { name: "Alex Rivera's milestones" })).toBeVisible();
 });
 
 test('saving a copy over your own calendar asks first, and cancelling keeps yours', async ({ calendar, browser }) => {

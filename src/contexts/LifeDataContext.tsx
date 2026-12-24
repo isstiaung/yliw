@@ -61,6 +61,9 @@ function lifeDataReducer(state: LifeDataState, action: LifeDataAction): LifeData
       return {
         ...state,
         userData: action.payload,
+        // A first calendar, whether typed in, imported or copied from a share
+        // link, is past the setup step.
+        currentPhase: state.userData ? state.currentPhase : 'events',
       };
     case 'SET_PHASE':
       return {
