@@ -77,7 +77,6 @@ export default function EventForm() {
               <FaEye className="w-3.5 h-3.5" />
               View life calendar
             </button>
-            <div className="h-5 w-px bg-[var(--line)] hidden sm:block" />
             <CsvImport />
           </div>
 
