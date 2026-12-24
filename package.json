@@ -29,7 +29,7 @@
     "dev": "next dev",
     "build": "next build",
     "postbuild": "node scripts/sw-version.mjs",
-    "deploy": "node scripts/deploy-check.mjs && npm run build && wrangler deploy",
+    "deploy": "node scripts/deploy-check.mjs && npm ci && npm run build && wrangler deploy",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

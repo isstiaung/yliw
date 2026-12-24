@@ -2,8 +2,14 @@
  * Runs first in `npm run deploy`. Wrangler publishes whatever is in the folder,
  * so this stops the deploy unless the folder is exactly the `main` on GitHub
  * and CI has passed on that commit. Anything it cannot confirm also stops it.
+ *
+ * Git cannot see everything that shapes a build. Installed packages are
+ * ignored, which is why `npm run deploy` runs `npm ci` after this: otherwise
+ * the site is built by whatever versions were lying around, not the ones CI
+ * tested. `.env` files are ignored too, and Next reads them at build time.
  */
 import { execFileSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 /** "owner/repo" from a GitHub remote, over SSH or HTTPS. */
@@ -12,10 +18,13 @@ export function repoFromRemote(url) {
 }
 
 /** Every reason not to deploy; empty means go ahead. */
-export function findProblems({ branch, changes, head, remoteHead, ci }) {
+export function findProblems({ branch, changes, head, remoteHead, ci, envFiles = [] }) {
   const problems = [];
   if (branch !== 'main') problems.push(`You are on ${branch || 'no branch'}, not main.`);
   if (changes) problems.push(`There are uncommitted changes:\n${changes}`);
+  if (envFiles.length > 0) {
+    problems.push(`${envFiles.join(', ')} would change the build, and CI never saw ${envFiles.length === 1 ? 'it' : 'them'}. Move ${envFiles.length === 1 ? 'it' : 'them'} away first.`);
+  }
   if (!remoteHead) problems.push('Could not read main from GitHub.');
   else if (head !== remoteHead) problems.push('This commit is not the latest main on GitHub. Pull or push first.');
   if (ci !== 'success') problems.push(`CI has not passed on this commit (${ci}).`);
@@ -52,7 +61,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const head = git('rev-parse', 'HEAD');
   const problems = findProblems({
     branch: git('branch', '--show-current'),
-    changes: git('status', '--porcelain'),
+    // Named explicitly: a git config can hide untracked files from a plain status.
+    changes: git('status', '--porcelain', '--untracked-files=normal'),
+    envFiles: readdirSync('.').filter(name => name.startsWith('.env')),
     head,
     remoteHead: remoteMain(),
     ci: await ciResult(repoFromRemote(git('remote', 'get-url', 'origin')), head),
