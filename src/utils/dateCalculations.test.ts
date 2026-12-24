@@ -349,6 +349,14 @@ describe('summarizeWeeks', () => {
     const stats = summarizeWeeks(generateWeekData(birth, 20, [], parseLocalDate('2026-09-30')));
     expect(stats).toEqual({ lived: 1040, remaining: 0, percentLived: 100 });
   });
+
+  it('never rounds to 100% with weeks left, or to 0% with weeks lived', () => {
+    const today = parseLocalDate('2026-12-24');
+    const nearlyDone = summarizeWeeks(generateWeekData(parseLocalDate('1937-03-01'), 90, [], today));
+    expect(nearlyDone).toEqual({ lived: 4670, remaining: 9, percentLived: 99 });
+    const newborn = summarizeWeeks(generateWeekData(parseLocalDate('2026-09-01'), 90, [], today));
+    expect(newborn).toEqual({ lived: 16, remaining: 4663, percentLived: 1 });
+  });
 });
 
 describe('formatWeekRange', () => {

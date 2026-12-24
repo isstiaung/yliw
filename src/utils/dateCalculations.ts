@@ -193,11 +193,10 @@ export interface LifeStats {
 export function summarizeWeeks(weeks: WeekData[]): LifeStats {
   const lived = weeks.filter(w => w.isPast).length;
   const remaining = weeks.filter(w => !w.isPast && !w.isCurrent).length;
-  return {
-    lived,
-    remaining,
-    percentLived: weeks.length ? Math.round((lived / weeks.length) * 100) : 0,
-  };
+  // Rounded, but never to "100%" with weeks still to come, or "0%" with weeks lived.
+  const rounded = weeks.length ? Math.round((lived / weeks.length) * 100) : 0;
+  const percentLived = lived === 0 ? 0 : lived === weeks.length ? 100 : Math.min(99, Math.max(1, rounded));
+  return { lived, remaining, percentLived };
 }
 
 /**
