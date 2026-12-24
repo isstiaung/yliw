@@ -140,6 +140,31 @@ describe('birthday-anchored rows (no drift)', () => {
   });
 });
 
+describe('a birth date with no local midnight', () => {
+  // Clocks went from 00:00 to 01:00 on these days, in these zones.
+  it.each([
+    ['America/Sao_Paulo', '2010-10-17'],
+    ['Africa/Cairo', '2023-04-28'],
+    ['America/Santiago', '2022-09-11'],
+  ])('%s, born %s: each birthday starts its own row', (tz, born) => {
+    const original = process.env.TZ;
+    try {
+      process.env.TZ = tz;
+      const birth = parseLocalDate(born);
+      const year = Number(born.slice(0, 4));
+      const sixteenth = parseLocalDate(`${year + 16}${born.slice(4)}`);
+      expect(ageAt(birth, sixteenth)).toBe(16);
+      expect(calculateWeekNumber(birth, sixteenth)).toBe(16 * 52 + 1);
+      for (let week = 1; week <= 90 * 52; week++) {
+        expect(calculateWeekNumber(birth, getWeekDate(birth, week))).toBe(week);
+      }
+    } finally {
+      if (original === undefined) delete process.env.TZ;
+      else process.env.TZ = original;
+    }
+  });
+});
+
 describe('calculateTotalWeeks', () => {
   it('uses a flat 52 weeks per year', () => {
     expect(calculateTotalWeeks(90)).toBe(4680);

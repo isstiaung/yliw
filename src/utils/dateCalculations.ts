@@ -59,9 +59,13 @@ const startOfDay = (date: Date): Date => new Date(date.getFullYear(), date.getMo
  * The birthday that starts year `age` of life. date-fns clamps a 29 February
  * birthday to 28 February in common years, and ageAt uses this same function,
  * so the two can never disagree about which row a date falls in.
+ *
+ * The outer startOfDay matters where clocks once skipped midnight on the birth
+ * date (Santiago, Cairo, Beirut…): that day starts at 01:00, and every later
+ * birthday would inherit the hour and count as not yet reached at midnight.
  */
 export function birthdayAt(birthDate: Date, age: number): Date {
-  return addYears(startOfDay(birthDate), age);
+  return startOfDay(addYears(startOfDay(birthDate), age));
 }
 
 /** Completed years of life on a date: the row it falls in. Negative before birth. */
