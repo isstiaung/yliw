@@ -41,15 +41,49 @@ const COLUMN_ALIASES: Record<string, string[]> = {
   icon: ['icon', 'event_type', 'event type', 'type'],
 };
 
-/** Minimal CSV parser: handles quoted fields, escaped quotes and CRLF. */
-function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
+interface CsvRow {
+  cells: string[];
+  /** The line of the file the row starts on, as a spreadsheet numbers it. */
+  line: number;
+}
+
+/**
+ * Spreadsheets in much of Europe save "CSV" with semicolons, because the comma
+ * is their decimal mark. Whichever the header row uses more of is the separator.
+ */
+function detectDelimiter(text: string): string {
+  const header = text.split(/\r?\n|\r/, 1)[0];
+  const count = (mark: string) => header.split(mark).length - 1;
+  return [',', ';', '\t'].reduce((best, mark) => (count(mark) > count(best) ? mark : best));
+}
+
+/**
+ * Minimal CSV parser: handles quoted fields, escaped quotes and CRLF. A quote
+ * only opens a quoted field at the start of one: inside a field it is just a
+ * character, so `Grew 6" taller` does not swallow the rest of the file.
+ */
+function parseCsv(text: string): CsvRow[] {
+  const delimiter = detectDelimiter(text);
+  const rows: CsvRow[] = [];
+  let cells: string[] = [];
   let field = '';
   let inQuotes = false;
+  let line = 1;
+  let startedOn = 1;
+
+  const endRow = () => {
+    cells.push(field);
+    rows.push({ cells, line: startedOn });
+    cells = [];
+    field = '';
+  };
 
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
+    const lineBreak = ch === '\n' || ch === '\r';
+    if (ch === '\r' && text[i + 1] === '\n') i++;
+    if (lineBreak) line++;
+
     if (inQuotes) {
       if (ch === '"') {
         if (text[i + 1] === '"') {
@@ -59,29 +93,23 @@ function parseCsv(text: string): string[][] {
           inQuotes = false;
         }
       } else {
-        field += ch;
+        field += lineBreak ? '\n' : ch;
       }
-    } else if (ch === '"') {
+    } else if (ch === '"' && field.trim() === '') {
       inQuotes = true;
-    } else if (ch === ',') {
-      row.push(field);
+    } else if (ch === delimiter) {
+      cells.push(field);
       field = '';
-    } else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && text[i + 1] === '\n') i++;
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = '';
+    } else if (lineBreak) {
+      endRow();
+      startedOn = line;
     } else {
       field += ch;
     }
   }
-  if (field !== '' || row.length > 0) {
-    row.push(field);
-    rows.push(row);
-  }
+  if (field !== '' || cells.length > 0) endRow();
 
-  return rows.filter(r => r.some(cell => cell.trim() !== ''));
+  return rows.filter(row => row.cells.some(cell => cell.trim() !== ''));
 }
 
 function resolveIcon(value: string): string {
@@ -112,7 +140,7 @@ export function parseEventsCsv(text: string, birthDate: Date, endAge: number, no
     return { events, errors: ['The file is empty.'] };
   }
 
-  const header = rows[0].map(cell => cell.trim().toLowerCase());
+  const header = rows[0].cells.map(cell => cell.trim().toLowerCase());
   const columns: Record<string, number> = {};
   for (const [key, aliases] of Object.entries(COLUMN_ALIASES)) {
     columns[key] = header.findIndex(cell => aliases.includes(cell));
@@ -131,9 +159,11 @@ export function parseEventsCsv(text: string, birthDate: Date, endAge: number, no
   const cell = (row: string[], key: string): string =>
     columns[key] >= 0 ? (row[columns[key]] ?? '') : '';
 
-  for (let i = 1; i < rows.length; i++) {
-    const row = rows[i];
-    const line = i + 1;
+  // What a spreadsheet makes of a date depends on where it was saved, and
+  // 9/1/2010 is September in one country and January in another: no guessing.
+  const wanted = (raw: string) => `must be YYYY-MM-DD, such as 2010-09-01${raw ? `, not "${raw.slice(0, 20)}"` : ''}`;
+
+  for (const { cells: row, line } of rows.slice(1)) {
 
     const title = cell(row, 'title').trim();
     if (!title) {
@@ -144,7 +174,7 @@ export function parseEventsCsv(text: string, birthDate: Date, endAge: number, no
     const startRaw = cell(row, 'startDate').trim();
     const startDate = parseStrictDate(startRaw);
     if (!startDate) {
-      errors.push(`Row ${line} (${title}): start date must be YYYY-MM-DD.`);
+      errors.push(`Row ${line} (${title}): start date ${wanted(startRaw)}.`);
       continue;
     }
 
@@ -152,7 +182,7 @@ export function parseEventsCsv(text: string, birthDate: Date, endAge: number, no
     const ongoing = ONGOING.test(endRaw);
     const endDate = ongoing ? today : endRaw ? parseStrictDate(endRaw) : startDate;
     if (!endDate) {
-      errors.push(`Row ${line} (${title}): end date must be YYYY-MM-DD, "ongoing" or blank.`);
+      errors.push(`Row ${line} (${title}): end date ${wanted(endRaw)}, or "ongoing", or blank.`);
       continue;
     }
 
