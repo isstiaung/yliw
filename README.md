@@ -31,6 +31,12 @@ Inspired by Tim Urban's [*Your Life in Weeks*](https://waitbutwhy.com/2014/05/li
        alt="A life calendar poster: 90 rows of 52 squares, the lived weeks filled in dark, coloured bands marking school, university, jobs, a wedding and a sabbatical, and the remaining decades left empty.">
 </p>
 
+A 45-second walkthrough, with captions and no sound: setting up a calendar,
+adding the chapters of a life, seeing it all on one page, and printing it on a
+single sheet of A4.
+
+https://github.com/user-attachments/assets/c5b2c938-5fff-4dbe-adc1-6d8499952224
+
 ## Highlights
 
 - **Everything stays on your device.** No account, no server, no analytics, no
