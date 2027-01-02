@@ -9,9 +9,12 @@
   "assets": {
     "directory": "./out",
     "binding": "ASSETS",
-    // Only these paths reach the code before the files are tried. Anything
-    // else is served as a file, and costs nothing, as before.
-    "run_worker_first": ["/w/*"]
+    // Only these paths reach the code. Anything else is answered from the
+    // files without running it, which Cloudflare does not count or charge
+    // for: a file if there is one, and otherwise the 404 page. Without
+    // "404-page" every address that is not a file would run the code.
+    "run_worker_first": ["/w/*"],
+    "not_found_handling": "404-page"
   },
   // Encrypted wallpaper records. See migrations/ and worker/records.ts.
   "d1_databases": [
@@ -19,8 +22,8 @@
   ],
   // Once a day, remove wallpapers nobody has used for too long.
   "triggers": { "crons": ["17 3 * * *"] },
-  // Per visitor address, per minute. Fetching a wallpaper once a day is far
-  // below either; these stop one machine from running up the storage bill.
+  // Per visitor, per minute. Fetching a wallpaper once a day is far below
+  // either; these keep one machine from using up the day's free requests.
   "ratelimits": [
     { "name": "READS", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
     { "name": "WRITES", "namespace_id": "1002", "simple": { "limit": 12, "period": 60 } }
