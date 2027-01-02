@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newEditKey, newSecret, recordIdOf, unseal } from '@/wallpaper/codec';
 import { DEFAULT_COLOURS, packWallpaperData, WallpaperData } from '@/wallpaper/data';
-import { MemoryStore } from '../../worker/memoryStore';
+import { fileURLToPath } from 'node:url';
+import { localDatabase, LocalDatabase, schemaIn } from '../../worker/standIns';
 import { handle } from '../../worker/wallpaper';
 
 const DATA: WallpaperData = { birthDate: '1990-03-12', endAge: 90, colours: DEFAULT_COLOURS, events: [] };
@@ -13,13 +14,14 @@ async function load() {
 }
 
 let storage: Map<string, string>;
-let server: MemoryStore;
+const SCHEMA = schemaIn(fileURLToPath(new URL('../../migrations', import.meta.url)));
+let server: LocalDatabase;
 let online: boolean;
 let requests: Array<{ method: string; path: string }>;
 
 beforeEach(() => {
   storage = new Map();
-  server = new MemoryStore();
+  server = localDatabase(SCHEMA);
   online = true;
   requests = [];
   vi.stubGlobal('localStorage', {
@@ -36,7 +38,7 @@ beforeEach(() => {
     delete rest.keepalive; // Node's Request has no use for it
     return handle(
       new Request(`https://yliw.example${path}`, rest),
-      { ASSETS: { fetch: async () => new Response('site') }, WALLPAPERS: server },
+      { ASSETS: { fetch: async () => new Response('site') }, DB: server },
       { waitUntil: () => {} }
     );
   });
@@ -63,7 +65,7 @@ describe('a wallpaper address', () => {
     await link.sendWallpaper(DATA);
 
     const record = server.records.get(await recordIdOf(secret))!;
-    expect(await unseal(secret, new Uint8Array(record.value))).toEqual(DATA);
+    expect(await unseal(secret, record.blob)).toEqual(DATA);
     expect(link.getWallpaperState().link?.sent).toBe(packWallpaperData(DATA));
     expect(saved().link.sent).toBe(packWallpaperData(DATA));
     expect(link.getSendStatus()).toBe('idle');
@@ -197,7 +199,7 @@ describe('a wallpaper address', () => {
 
     expect(most).toBe(1);
     const record = server.records.get(await recordIdOf(secret))!;
-    expect(await unseal(secret, new Uint8Array(record.value))).toEqual(DATA);
+    expect(await unseal(secret, record.blob)).toEqual(DATA);
     expect(link.getWallpaperState().link?.sent).toBe(packWallpaperData(DATA));
   });
 
@@ -217,7 +219,7 @@ describe('a wallpaper address', () => {
       new Request(`https://yliw.example/w/${await recordIdOf(secret)}`, {
         method: 'PUT', headers: { authorization: `Bearer ${newEditKey()}` }, body: new Uint8Array(64) as BodyInit,
       }),
-      { ASSETS: { fetch: async () => new Response('site') }, WALLPAPERS: server },
+      { ASSETS: { fetch: async () => new Response('site') }, DB: server },
       { waitUntil: () => {} }
     );
     link.adoptLink({ secret, editKey: newEditKey() });

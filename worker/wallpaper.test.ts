@@ -3,8 +3,12 @@ import { inflateSync } from 'node:zlib';
 import { editHashOf, newEditKey, newSecret, recordIdOf, seal } from '../src/wallpaper/codec';
 import { DEFAULT_COLOURS, WallpaperData } from '../src/wallpaper/data';
 import { MAX_BLOB_BYTES } from '../src/wallpaper/codec';
-import { Env, handle, KEEP_SECONDS, KEEP_UNUSED_SECONDS } from './wallpaper';
-import { MemoryLimiter, MemoryStore } from './memoryStore';
+import { fileURLToPath } from 'node:url';
+import { Env, handle } from './wallpaper';
+import { dayOf, KEEP_DAYS, KEEP_UNUSED_DAYS, sweep } from './records';
+import { localDatabase, LocalDatabase, MemoryLimiter, schemaIn } from './standIns';
+
+const SCHEMA = schemaIn(fileURLToPath(new URL('../migrations', import.meta.url)));
 
 const ALEX: WallpaperData = {
   birthDate: '1990-03-12',
@@ -15,15 +19,15 @@ const ALEX: WallpaperData = {
 const NOW = new Date('2026-09-30T12:00:00Z');
 const ORIGIN = 'https://yliw.example';
 
-let store: MemoryStore;
+let store: LocalDatabase;
 let env: Env;
 let pending: Promise<unknown>[];
 const context = { waitUntil: (promise: Promise<unknown>) => { pending.push(promise); } };
 
 beforeEach(() => {
-  store = new MemoryStore();
+  store = localDatabase(SCHEMA);
   pending = [];
-  env = { ASSETS: { fetch: async () => new Response('the static site') }, WALLPAPERS: store };
+  env = { ASSETS: { fetch: async () => new Response('the static site') }, DB: store };
 });
 
 /** Bytes as a request body: the DOM types want a cast for a plain Uint8Array. */
@@ -35,11 +39,11 @@ const call = (path: string, init: RequestInit & { ip?: string } = {}, now = NOW)
   return handle(new Request(`${ORIGIN}${path}`, { ...init, headers }), env, context, now);
 };
 
-async function publish(data: WallpaperData = ALEX) {
+async function publish(data: WallpaperData = ALEX, now = NOW) {
   const secret = newSecret();
   const editKey = newEditKey();
   const id = await recordIdOf(secret);
-  const response = await call(`/w/${id}`, { method: 'PUT', headers: { authorization: `Bearer ${editKey}` }, body: body(await seal(secret, data)) });
+  const response = await call(`/w/${id}`, { method: 'PUT', headers: { authorization: `Bearer ${editKey}` }, body: body(await seal(secret, data)) }, now);
   expect(response.status).toBe(204);
   return { secret, editKey, id };
 }
@@ -189,27 +193,56 @@ describe('fetching the picture', () => {
   });
 });
 
-describe('keeping a record alive', () => {
-  it('keeps a record no device has fetched for 60 days, and one in use for 400', async () => {
-    const { secret, editKey, id } = await publish();
-    expect(store.records.get(id)).toMatchObject({ expirationTtl: KEEP_UNUSED_SECONDS });
-    expect(store.records.get(id)!.metadata.f).toBeUndefined();
+const DAY = 86_400_000;
+const later = (days: number, from = NOW) => new Date(from.getTime() + days * DAY);
+const settle = async () => {
+  await Promise.all(pending);
+  pending = [];
+};
 
-    // Sending it again, as the app does, does not make it a wallpaper in use.
-    const again = () => call(`/w/${id}`, { method: 'PUT', headers: { authorization: `Bearer ${editKey}` }, body: body(new Uint8Array(64)) });
-    await again();
-    expect(store.records.get(id)).toMatchObject({ expirationTtl: KEEP_UNUSED_SECONDS });
+describe('keeping a record alive', () => {
+  it('clears away a record no device has fetched after 60 days, and one in use after 400', async () => {
+    const { secret, editKey, id } = await publish();
+    expect(store.records.get(id)).toMatchObject({ written: dayOf(NOW), fetched: 0 });
+
+    // Sending junk, as anyone can, does not make it a wallpaper in use.
+    const junk = await recordIdOf(newSecret());
+    await call(`/w/${junk}`, { method: 'PUT', headers: { authorization: `Bearer ${editKey}` }, body: body(new Uint8Array(64)) });
     // Nor does asking for a picture it cannot give.
-    await call(`/w/${secret}.png?size=1179x2556`);
+    const junkSecret = newSecret();
+    await call(`/w/${await recordIdOf(junkSecret)}`, { method: 'PUT', headers: { authorization: `Bearer ${editKey}` }, body: body(new Uint8Array(64)) });
+    expect((await call(`/w/${junkSecret}.png?size=1179x2556`)).status).toBe(422);
     expect(pending).toHaveLength(0);
 
     const { secret: real, editKey: key, id: used } = await publish();
     expect((await call(`/w/${real}.png?size=1179x2556`)).status).toBe(200);
-    await Promise.all(pending);
-    expect(store.records.get(used)).toMatchObject({ expirationTtl: KEEP_SECONDS, metadata: { f: 1 } });
-    // And it stays in use when the calendar changes.
-    await call(`/w/${used}`, { method: 'PUT', headers: { authorization: `Bearer ${key}` }, body: body(await seal(real, ALEX)) });
-    expect(store.records.get(used)).toMatchObject({ expirationTtl: KEEP_SECONDS, metadata: { f: 1 } });
+    await settle();
+    expect(store.records.get(used)).toMatchObject({ fetched: dayOf(NOW) });
+    // It stays in use when the calendar changes.
+    await call(`/w/${used}`, { method: 'PUT', headers: { authorization: `Bearer ${key}` }, body: body(await seal(real, ALEX)) }, later(3));
+    expect(store.records.get(used)).toMatchObject({ written: dayOf(NOW) + 3, fetched: dayOf(NOW) });
+
+    // To the day: kept on the last day, gone the next.
+    expect(await sweep(store, later(KEEP_UNUSED_DAYS))).toBe(0);
+    expect(store.records.size).toBe(4);
+    expect(await sweep(store, later(KEEP_UNUSED_DAYS + 1))).toBe(3);
+    expect(store.records.keys()).toEqual([used]);
+    expect((await call(`/w/${secret}.png?size=1179x2556`)).status).toBe(404);
+
+    expect(await sweep(store, later(3 + KEEP_DAYS))).toBe(0);
+    expect(await sweep(store, later(3 + KEEP_DAYS + 1))).toBe(1);
+    expect(store.records.size).toBe(0);
+  });
+
+  it('keeps a wallpaper waiting for its device as long as the app sends it again', async () => {
+    const { editKey, id, secret } = await publish();
+    const again = (now: Date) => call(`/w/${id}`, { method: 'PUT', headers: { authorization: `Bearer ${editKey}` }, body: body(new Uint8Array(64)) }, now);
+    for (let days = 30; days <= 300; days += 30) {
+      expect((await again(later(days))).status).toBe(204);
+      await sweep(store, later(days + 29));
+      expect(store.records.has(id), `day ${days}`).toBe(true);
+    }
+    expect(secret).toBeTruthy();
   });
 
   it('stores nothing larger than the largest calendar there can be', async () => {
@@ -219,26 +252,79 @@ describe('keeping a record alive', () => {
     expect(largest.length).toBeGreaterThan(MAX_BLOB_BYTES * 0.9); // the cap is a cap, not slack
   });
 
-  it('renews a record that is fetched, once a month', async () => {
+  it('notes that a wallpaper is fetched the first time and once a month after, and writes nothing else', async () => {
     const { secret, id } = await publish();
-    expect(store.records.get(id)).toMatchObject({ metadata: { m: '2026-09' } });
-    await call(`/w/${secret}.png?size=1179x2556`, {}, new Date('2026-09-30T22:00:00Z'));
-    await Promise.all(pending);
-    pending = [];
-    expect(store.records.get(id)).toMatchObject({ expirationTtl: KEEP_SECONDS, metadata: { m: '2026-09', f: 1 } });
-    const before = store.records.get(id)!.value;
+    const before = store.records.get(id)!;
+    const fetch = (now: Date) => call(`/w/${secret}.png?size=1179x2556`, {}, now);
 
-    await call(`/w/${secret}.png?size=1179x2556`, {}, new Date('2026-09-30T23:00:00Z'));
+    await fetch(NOW);
+    expect(pending).toHaveLength(1);
+    await settle();
+    expect(store.records.get(id)).toEqual({ ...before, fetched: dayOf(NOW) });
+
+    // Every day for a month: nothing is written.
+    for (let days = 0; days < 30; days++) await fetch(later(days));
     expect(pending).toHaveLength(0);
 
-    await call(`/w/${secret}.png?size=1179x2556`, {}, new Date('2026-10-01T00:10:00Z'));
-    await Promise.all(pending);
+    await fetch(later(30));
     expect(pending).toHaveLength(1);
-    expect(store.records.get(id)!.metadata).toEqual({ h: store.records.get(id)!.metadata.h, m: '2026-10', f: 1 });
-    expect(new Uint8Array(store.records.get(id)!.value)).toEqual(new Uint8Array(before));
+    await settle();
+    expect(store.records.get(id)).toEqual({ ...before, fetched: dayOf(NOW) + 30 });
 
-    await call(`/w/${secret}.png?size=1179x2556`, {}, new Date('2026-10-20T00:10:00Z'));
+    // Fetched daily, it is never cleared away, however long ago it was stored.
+    for (let days = 31; days < 3 * KEEP_DAYS; days++) {
+      if (days % 7 === 0) await fetch(later(days));
+      await settle();
+      await sweep(store, later(days));
+    }
+    expect(store.records.get(id)).toMatchObject({ blob: before.blob, written: dayOf(NOW) });
+  });
+});
+
+describe('requests that arrive together', () => {
+  it('a fetch never puts back an older calendar over a newer one', async () => {
+    const { secret, editKey, id } = await publish();
+    // The device fetches for the first time; what that fetch writes is still on its way…
+    expect((await call(`/w/${secret}.png?size=1179x2556`)).status).toBe(200);
     expect(pending).toHaveLength(1);
+    // …when the app stores a newer calendar.
+    const newer = await seal(secret, { ...ALEX, events: [] });
+    expect((await call(`/w/${id}`, { method: 'PUT', headers: { authorization: `Bearer ${editKey}` }, body: body(newer) })).status).toBe(204);
+    await settle();
+    expect(store.records.get(id)).toMatchObject({ blob: newer, fetched: dayOf(NOW) });
+  });
+
+  it('a fetch never brings back a wallpaper that was removed', async () => {
+    const { secret, editKey, id } = await publish();
+    expect((await call(`/w/${secret}.png?size=1179x2556`)).status).toBe(200);
+    expect((await call(`/w/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${editKey}` } })).status).toBe(204);
+    await settle();
+    expect(store.records.size).toBe(0);
+    expect((await call(`/w/${secret}.png?size=1179x2556`)).status).toBe(404);
+  });
+
+  it('only one of two people storing under the same new name gets it', async () => {
+    const id = await recordIdOf(newSecret());
+    const keys = [newEditKey(), newEditKey(), newEditKey(), newEditKey()];
+    const statuses = await Promise.all(keys.map((key, i) =>
+      call(`/w/${id}`, { method: 'PUT', headers: { authorization: `Bearer ${key}` }, body: body(new Uint8Array(100).fill(i + 1)) }).then(r => r.status)
+    ));
+    expect(statuses.filter(status => status === 204)).toHaveLength(1);
+    expect(statuses.filter(status => status === 403)).toHaveLength(3);
+    const winner = keys[statuses.indexOf(204)];
+    expect(store.records.get(id)).toMatchObject({ edit: await editHashOf(winner), blob: new Uint8Array(100).fill(statuses.indexOf(204) + 1) });
+  });
+
+  it('a removal that says it worked has removed it', async () => {
+    const { editKey, id } = await publish();
+    const remove = () => call(`/w/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${editKey}` } }).then(r => r.status);
+    const put = () => call(`/w/${id}`, { method: 'PUT', headers: { authorization: `Bearer ${editKey}` }, body: body(new Uint8Array(100)) }).then(r => r.status);
+    expect(await Promise.all([remove(), remove(), remove()])).toEqual([204, 204, 204]);
+    expect(store.records.size).toBe(0);
+    // Stored and removed in turn, the last one to arrive wins, whichever it is.
+    expect(await put()).toBe(204);
+    expect(await remove()).toBe(204);
+    expect(store.records.size).toBe(0);
   });
 });
 
@@ -247,10 +333,10 @@ describe('storing and removing', () => {
     const { secret, editKey, id } = await publish();
     expect([...store.records.keys()]).toEqual([id]);
     const record = store.records.get(id)!;
-    const stored = Buffer.from(record.value).toString('latin1');
+    const stored = Buffer.from(record.blob).toString('latin1');
     for (const clear of ['1990-03-12', '2018-01-08', '#c05a2e', secret, editKey]) expect(stored).not.toContain(clear);
-    expect(JSON.stringify(record.metadata)).not.toContain(editKey);
-    expect(record.metadata.h).toBe(await editHashOf(editKey));
+    expect(record.edit).not.toContain(editKey);
+    expect(record.edit).toBe(await editHashOf(editKey));
     expect(id).not.toContain(secret);
   });
 
@@ -263,11 +349,11 @@ describe('storing and removing', () => {
       expect([401, 403], authorization).toContain(response.status);
     }
     expect((await call(`/w/${id}`, { method: 'PUT', body: body(newer) })).status).toBe(401);
-    const untouched = new Uint8Array(store.records.get(id)!.value);
+    const untouched = new Uint8Array(store.records.get(id)!.blob);
 
     expect((await call(`/w/${id}`, { method: 'PUT', headers: { authorization: `Bearer ${editKey}` }, body: body(newer) })).status).toBe(204);
-    expect(new Uint8Array(store.records.get(id)!.value)).not.toEqual(untouched);
-    expect(new Uint8Array(store.records.get(id)!.value)).toEqual(newer);
+    expect(new Uint8Array(store.records.get(id)!.blob)).not.toEqual(untouched);
+    expect(new Uint8Array(store.records.get(id)!.blob)).toEqual(newer);
   });
 
   it('lets the holder of the edit key delete it, and nobody else', async () => {

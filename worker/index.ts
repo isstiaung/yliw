@@ -4,6 +4,7 @@
  */
 import { Context, Env, handle, say } from './wallpaper';
 import { todayIn } from '../src/wallpaper/options';
+import { sweep } from './records';
 
 // The first date worked out in a time zone loads the zone tables, and that
 // one step takes about as long as a whole request is allowed on Cloudflare's
@@ -20,6 +21,11 @@ const worker = {
       // Nothing about the request is logged: its address is a secret.
       return say(500, 'Something went wrong.');
     }
+  },
+
+  /** Once a day, by the cron trigger in wrangler.jsonc: remove wallpapers nobody uses any more. */
+  async scheduled(_event: unknown, env: Env): Promise<void> {
+    await sweep(env.DB, new Date());
   },
 };
 

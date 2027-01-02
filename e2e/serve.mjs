@@ -2,7 +2,7 @@
  * Serves the site the way production does: the static export in out/ with
  * clean URLs (/calendar -> calendar.html, like Cloudflare's static assets),
  * index.html for /, 404.html for anything else, and the Worker's own code for
- * live wallpapers under /w/, with its storage held in memory.
+ * live wallpapers under /w/, with its database held in memory.
  */
 import { createServer } from 'node:http';
 import { build } from 'esbuild';
@@ -34,7 +34,7 @@ async function resolve(pathname) {
 // Wrangler uploads, answering the same requests.
 const bundle = await build({
   stdin: {
-    contents: "export { handle } from './worker/wallpaper'; export { MemoryStore } from './worker/memoryStore';",
+    contents: "export { handle } from './worker/wallpaper'; export { localDatabase, schemaIn } from './worker/standIns';",
     resolveDir: new URL('..', import.meta.url).pathname,
     loader: 'ts',
   },
@@ -45,7 +45,7 @@ const bundle = await build({
   logLevel: 'warning',
 });
 const worker = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
-const env = { ASSETS: { fetch: async () => new Response(null, { status: 404 }) }, WALLPAPERS: new worker.MemoryStore() };
+const env = { ASSETS: { fetch: async () => new Response(null, { status: 404 }) }, DB: worker.localDatabase(worker.schemaIn(new URL('../migrations', import.meta.url).pathname)) };
 
 async function wallpaper(req, res) {
   const chunks = [];

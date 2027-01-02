@@ -18,13 +18,20 @@ export function recordIdFor(address) {
   return createHash('sha256').update(`yliw wallpaper id\n${match[1]}`).digest('base64url');
 }
 
+/** The statement that removes one record. */
+export function removalOf(id) {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(id)) throw new Error('Not a record id.');
+  return `DELETE FROM wallpapers WHERE id = '${id}'`;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const id = recordIdFor(process.argv[2] ?? '');
   if (!id) {
     console.error("Give the wallpaper's address, in quotes: npm run wallpaper:remove -- 'https://…/w/….png?size=…'");
     process.exit(1);
   }
-  const result = spawnSync('npx', ['wrangler', 'kv', 'key', 'delete', id, '--binding', 'WALLPAPERS', '--remote'], { stdio: 'inherit' });
+  // The id is 43 letters, digits, - and _, checked above, so it can sit in the statement as it is.
+  const result = spawnSync('npx', ['wrangler', 'd1', 'execute', 'yliw-wallpapers', '--remote', '--yes', '--command', removalOf(id)], { stdio: 'inherit' });
   if (result.status !== 0) process.exit(result.status ?? 1);
-  console.log('Removed. The address now answers "There is no wallpaper at this address."');
+  console.log('Done. The address now answers "There is no wallpaper at this address."');
 }

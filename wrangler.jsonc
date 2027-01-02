@@ -13,8 +13,12 @@
     // else is served as a file, and costs nothing, as before.
     "run_worker_first": ["/w/*"]
   },
-  // Encrypted wallpaper records. See src/wallpaper/codec.ts.
-  "kv_namespaces": [{ "binding": "WALLPAPERS", "id": "1e743f70c0bc4da4948862bed6e3dfdc" }],
+  // Encrypted wallpaper records. See migrations/ and worker/records.ts.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "yliw-wallpapers", "database_id": "e8d50b83-d05b-40db-a8e3-055e048df8cf", "migrations_dir": "migrations" }
+  ],
+  // Once a day, remove wallpapers nobody has used for too long.
+  "triggers": { "crons": ["17 3 * * *"] },
   // Per visitor address, per minute. Fetching a wallpaper once a day is far
   // below either; these stop one machine from running up the storage bill.
   "ratelimits": [
