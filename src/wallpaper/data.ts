@@ -6,7 +6,8 @@
  * has no name, no titles, no quote, no notes, no icons and no categories: a
  * picture of squares needs none of them.
  */
-import { formatDateForInput, MAX_END_AGE, parseStrictDate } from '../utils/dateCalculations';
+import { formatDateForInput, MAX_END_AGE } from '../utils/dateCalculations';
+import { readDay } from './days';
 import { MAX_EVENTS } from '../utils/limits';
 
 export interface WallpaperColours {
@@ -104,7 +105,7 @@ export function unpackWallpaperData(text: string): WallpaperData | null {
   const { v, b, a, p, e } = raw as Partial<Record<keyof Packed, unknown>>;
 
   if (v !== 1) return null;
-  if (typeof b !== 'string' || !parseStrictDate(b)) return null;
+  if (typeof b !== 'string' || !readDay(b)) return null;
   if (typeof a !== 'number' || !Number.isInteger(a) || a < 1 || a > MAX_END_AGE) return null;
   if (!Array.isArray(p) || p.length !== 4 || !p.every(colour => typeof colour === 'string' && HEX6.test(colour))) return null;
   if (!Array.isArray(e) || e.length > MAX_EVENTS) return null;
@@ -114,9 +115,8 @@ export function unpackWallpaperData(text: string): WallpaperData | null {
     if (!Array.isArray(item) || item.length !== 4) return null;
     const [start, end, colour, ongoing] = item as unknown[];
     if (typeof start !== 'string' || typeof end !== 'string' || typeof colour !== 'string') return null;
-    const from = parseStrictDate(start);
-    const to = parseStrictDate(end);
-    if (!from || !to || to < from || !HEX6.test(colour) || (ongoing !== 0 && ongoing !== 1)) return null;
+    // Both are YYYY-MM-DD, so the later date is also the later text.
+    if (!readDay(start) || !readDay(end) || end < start || !HEX6.test(colour) || (ongoing !== 0 && ongoing !== 1)) return null;
     events.push({ start, end, colour, ongoing: ongoing === 1 });
   }
 

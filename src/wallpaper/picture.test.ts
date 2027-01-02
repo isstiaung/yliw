@@ -4,7 +4,8 @@ import { generateWeekData, mapDateRangeToWeeks, parseLocalDate, resolveOngoing }
 import type { LifeEvent } from '@/types';
 import { DEFAULT_COLOURS, packWallpaperData, toHex6, unpackWallpaperData, WallpaperData, wallpaperDataFrom } from './data';
 import { layoutWallpaper, placeOf, weekAt } from './layout';
-import { drawWallpaper, paintWeeks } from './picture';
+import { drawWallpaper, fits, paintWeeks, wallpaperRows } from './picture';
+import { SEGMENT } from './png';
 import { optionsQuery, parseOptions, pictureRequest, POSITIONS, todayIn, WallpaperOptions } from './options';
 
 const TODAY = parseLocalDate('2026-09-30');
@@ -37,7 +38,7 @@ function read(png: Uint8Array) {
     `#${[...chunks.PLTE.subarray(i * 3, i * 3 + 3)].map(c => c.toString(16).padStart(2, '0')).join('')}`
   );
   const colourAt = (x: number, y: number) => palette[raw[y * (width + 1) + 1 + x]];
-  return { width, height, colourAt };
+  return { width, height, colourAt, raw };
 }
 
 const OPTIONS: WallpaperOptions = { width: 1179, height: 2556, target: 'lock', at: 'center', zoom: 100 };
@@ -289,7 +290,97 @@ describe('drawWallpaper', () => {
   });
 
   it('gives null for a picture too small to hold the calendar', () => {
-    expect(drawWallpaper({ ...ALEX, endAge: 120 }, pictureRequest({ ...OPTIONS, width: 320, height: 320 }), TODAY)).toBeNull();
+    const small = pictureRequest({ ...OPTIONS, width: 320, height: 320 });
+    expect(drawWallpaper({ ...ALEX, endAge: 120 }, small, TODAY)).toBeNull();
+    expect(fits({ ...ALEX, endAge: 120 }, small)).toBe(false);
+    expect(fits(ALEX, pictureRequest(OPTIONS))).toBe(true);
+  });
+
+  it('is, pixel for pixel, what drawing one pixel at a time gives', () => {
+    const next = random(20270102);
+    const between = (low: number, high: number) => low + Math.floor(next() * (high - low + 1));
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const colour = () => `#${between(0, 0xffffff).toString(16).padStart(6, '0')}`;
+    let drawn = 0;
+    for (let round = 0; round < 400; round++) {
+      const wide = round % 25 === 0;
+      const width = wide ? between(1500, 5120) : between(320, 900);
+      const height = wide ? between(900, 2880) : between(320, 900);
+      const endAge = round % 4 === 0 ? between(1, 6) : between(1, 120);
+      const birthYear = between(1930, 2026);
+      const date = (from: number, to: number) => `${between(from, to)}-${pad(between(1, 12))}-${pad(between(1, 28))}`;
+      const events = Array.from({ length: round % 3 === 0 ? between(0, 150) : between(0, 8) }, () => {
+        const start = date(birthYear - 2, birthYear + endAge + 2);
+        const end = date(Number(start.slice(0, 4)), Number(start.slice(0, 4)) + between(0, 20));
+        return { start, end: end < start ? start : end, colour: colour(), ongoing: between(0, 5) === 0 };
+      });
+      const data: WallpaperData = { birthDate: date(birthYear, birthYear), endAge, colours: { paper: colour(), future: colour(), past: colour(), current: colour() }, events };
+      // One round in five, a today that is off the calendar: no week is marked.
+      const today = parseLocalDate(round % 5 === 0 ? date(birthYear - 2, birthYear + endAge + 2) : date(birthYear + 1, birthYear + endAge));
+      const request = pictureRequest({ width, height, target: round % 2 ? 'lock' : 'desktop', at: POSITIONS[between(0, POSITIONS.length - 1)], zoom: between(40, 100) });
+
+      const layout = layoutWallpaper({ ...request, years: endAge });
+      const png = drawWallpaper(data, request, today);
+      expect(png === null, `round ${round}`).toBe(layout === null);
+      if (!png || !layout) continue;
+      drawn++;
+
+      const { raw } = read(png);
+      const { cells, current } = paintWeeks(data, today);
+      const { x: left, y: top, pitch, cell, gap, columns, rows } = layout;
+      // The rules, stated again rather than borrowed: corners cut from squares big enough to show it,
+      // and round this week a border one pixel narrower than the gap, but never less than one.
+      const corner = cell >= 12 ? 2 : cell >= 5 ? 1 : 0;
+      const border = gap > 2 ? gap - 1 : 1;
+      const [todayColumn, todayRow] = current >= 0 ? placeOf(layout, current) : [0, 0];
+      const todayX = left + todayColumn * pitch;
+      const todayY = top + todayRow * pitch;
+      const inside = (value: number, from: number, length: number) => value >= from && value < from + length;
+
+      for (let y = 0; y < height; y++) {
+        const gridRow = Math.floor((y - top) / pitch);
+        const inCell = y - top - gridRow * pitch;
+        const onRow = gridRow >= 0 && gridRow < rows && inCell < cell;
+        const cut = Math.max(0, corner - inCell, corner - (cell - 1 - inCell));
+        for (let x = 0; x < width; x++) {
+          let want = 0;
+          const column = Math.floor((x - left) / pitch);
+          const across = x - left - column * pitch;
+          if (onRow && column >= 0 && column < columns && across >= cut && across < cell - cut) want = cells[weekAt(layout, column, gridRow)];
+          if (current >= 0 && inside(x, todayX - border, cell + 2 * border) && inside(y, todayY - border, cell + 2 * border)) want = 3;
+          if (current >= 0 && inside(x, todayX, cell) && inside(y, todayY, cell)) want = cells[current];
+          if (raw[y * (width + 1) + 1 + x] !== want) throw new Error(`round ${round}: ${width}x${height}, age ${endAge}, at ${x},${y}: ${raw[y * (width + 1) + 1 + x]}, not ${want}`);
+        }
+      }
+    }
+    expect(drawn).toBeGreaterThan(300);
+  });
+
+  it('does work that grows with the calendar, never with the number of pixels', () => {
+    // The hardest calendars to draw: no two neighbouring squares alike.
+    // On an upright picture neighbours are weeks; on a wide one they are the same week a year apart.
+    const shade = (i: number) => `#${((i * 977) % 250).toString(16).padStart(2, '0')}80${(i % 7).toString(16)}0`;
+    const weekly = Array.from({ length: 1000 }, (_, i) => {
+      const day = new Date(Date.UTC(1950, 5, 1 + i * 7)).toISOString().slice(0, 10);
+      return { start: day, end: day, colour: shade(i), ongoing: false };
+    });
+    const yearly = Array.from({ length: 120 }, (_, i) => ({ start: `${1950 + i}-06-01`, end: `${1951 + i}-05-31`, colour: shade(i), ongoing: false }));
+    const weeks = 120 * 52;
+
+    for (const events of [weekly, yearly]) {
+      const data: WallpaperData = { birthDate: '1950-06-01', endAge: 120, colours: DEFAULT_COLOURS, events };
+      const sizes: Array<[number, number]> = [[640, 960], [1179, 2556], [2880, 5120], [1280, 720], [2560, 1440], [5120, 2880], [3840, 3840]];
+      for (const [width, height] of sizes) for (const zoom of [40, 100]) {
+        const picture = wallpaperRows(data, pictureRequest({ width, height, target: 'desktop', at: 'center', zoom }), parseLocalDate('2000-01-01'))!;
+        let segments = 0;
+        for (const { segments: row } of picture.rows) segments += row!.length / SEGMENT;
+        // A square is described at most five times: once for each row of its cut corners, and once for its middle.
+        expect(segments, `${width}x${height} at ${zoom}`).toBeLessThan(weeks * 5 + 2000);
+        expect(picture.rows.length, `${width}x${height} at ${zoom}`).toBeLessThan(120 * 6 + 20);
+      }
+    }
+    const png = drawWallpaper({ birthDate: '1950-06-01', endAge: 120, colours: DEFAULT_COLOURS, events: yearly }, pictureRequest({ width: 5120, height: 2880, target: 'desktop', at: 'center', zoom: 100 }), parseLocalDate('2000-01-01'))!;
+    expect(png.length).toBeLessThan(400_000);
   });
 });
 

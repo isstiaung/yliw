@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { inflateSync, crc32 } from 'node:zlib';
-import { encodePng, Rgb, RowRun } from './png';
+import { encodePng, Rgb, RowRun, SEGMENT } from './png';
 
 /** Read a PNG back with Node's own inflate: the decoder is not ours. */
 function decode(png: Uint8Array) {
@@ -36,7 +36,7 @@ const expand = (width: number, rows: RowRun[]): Uint8Array => {
   const height = rows.reduce((n, r) => n + r.repeat, 0);
   const pixels = new Uint8Array(width * height);
   let y = 0;
-  for (const { row, repeat } of rows) for (let n = 0; n < repeat; n++) pixels.set(row, y++ * width);
+  for (const { row, repeat } of rows) for (let n = 0; n < repeat; n++) pixels.set(row!, y++ * width);
   return pixels;
 };
 
@@ -108,6 +108,63 @@ describe('encodePng', () => {
     }
   });
 
+  it('takes a row as stretches of a repeated pair, and writes the same pixels', () => {
+    const next = random(5120);
+    for (let round = 0; round < 300; round++) {
+      const rows: RowRun[] = [];
+      const pixelRows: RowRun[] = [];
+      let width = 0;
+      for (let n = 1 + Math.floor(next() * 8); n > 0; n--) {
+        // Each row is cut differently, but they all come to the same width.
+        const segments: number[] = [];
+        const pixels: number[] = [];
+        const target = width || 1 + Math.floor(next() * (next() < 0.2 ? 6000 : 400));
+        while (pixels.length < target) {
+          const left = target - pixels.length;
+          const value = Math.floor(next() * 4);
+          const second = Math.floor(next() * 4);
+          const count = 1 + Math.floor(next() * Math.min(left, next() < 0.5 ? 3 : 60));
+          const secondCount = Math.min(left - count, Math.floor(next() * (next() < 0.5 ? 3 : 20)));
+          const times = 1 + Math.floor(next() * Math.floor(left / (count + secondCount)));
+          segments.push(value, count, second, secondCount, next() < 0.3 ? 1 : times);
+          for (let t = segments[segments.length - 1]; t > 0; t--) {
+            for (let k = 0; k < count; k++) pixels.push(value);
+            for (let k = 0; k < secondCount; k++) pixels.push(second);
+          }
+        }
+        width = target;
+        const repeat = 1 + Math.floor(next() * (next() < 0.2 ? 500 : 4));
+        rows.push({ segments, repeat });
+        pixelRows.push({ row: Uint8Array.from(pixels), repeat });
+      }
+      const height = rows.reduce((n, r) => n + r.repeat, 0);
+      const fromSegments = encodePng(width, height, PALETTE, rows);
+      expect(same(decode(fromSegments).pixels, expand(width, pixelRows)), `round ${round}`).toBe(true);
+      // A row given as pixels is the same picture.
+      expect(same(decode(encodePng(width, height, PALETTE, pixelRows)).pixels, expand(width, pixelRows)), `round ${round}`).toBe(true);
+    }
+  });
+
+  it('writes a long repeat from bytes worked out once, whatever came before it and however far back it points', () => {
+    // Widths on both sides of every change in how many bits a distance takes, so the repeated bytes line up every way there is.
+    const widths = [1, 2, 3, 4, 5, 6, 8, 9, 12, 13, 16, 17, 24, 25, 32, 33, 48, 49, 64, 65, 96, 97, 128, 129, 192, 193, 256, 257, 384, 385, 512, 513, 768, 769, 1024, 1025, 1536, 1537, 2048, 2049, 3072, 3073, 4096, 4097, 6144, 6145, 8192, 8193, 12288, 12289, 16384, 16385, 24576, 24577, 32767];
+    for (const width of widths) {
+      const distance = width + 1;
+      // Enough rows for at least 40 full-length pointers, and an awkward number left over.
+      const repeat = Math.ceil((41 * 258 + 7) / distance) + 1;
+      for (let before = 0; before < 9; before++) {
+        const rows: RowRun[] = [];
+        // A few literal rows first, so the repeat starts part-way through a byte.
+        if (before > 0) rows.push({ row: Uint8Array.from({ length: width }, (_, x) => (x * before + before) % 4), repeat: 1 });
+        rows.push({ row: Uint8Array.from({ length: width }, (_, x) => (x % 5 < 3 ? 1 : 2)), repeat });
+        rows.push({ row: new Uint8Array(width), repeat: repeat + before });
+        rows.push({ row: Uint8Array.from({ length: width }, (_, x) => (x % 2 ? 3 : 1)), repeat: 2 });
+        const height = rows.reduce((n, r) => n + r.repeat, 0);
+        expect(same(decode(encodePng(width, height, PALETTE, rows)).pixels, expand(width, rows)), `width ${width}, ${before} before`).toBe(true);
+      }
+    }
+  });
+
   it('is far smaller than the pixels it holds, at the largest size allowed', () => {
     const width = 5120;
     const rows: RowRun[] = [];
@@ -128,5 +185,21 @@ describe('encodePng', () => {
     expect(() => encodePng(2, 1, PALETTE, one)).toThrow(/wide/);
     expect(() => encodePng(1, 1, [], one)).toThrow(/palette/);
     expect(() => encodePng(1, 1, PALETTE, [{ row: Uint8Array.of(0), repeat: 0 }])).toThrow(/at least once/);
+    expect(() => encodePng(1, 1, PALETTE, [{ row: Uint8Array.of(4), repeat: 1 }])).toThrow(/palette/);
+    expect(() => encodePng(1, 1, PALETTE, [{ repeat: 1 }])).toThrow(RangeError);
+
+    const segments = (...values: number[]) => [{ segments: values, repeat: 1 }];
+    expect(SEGMENT).toBe(5);
+    expect(() => encodePng(4, 1, PALETTE, segments(1, 2, 0, 0, 2))).not.toThrow();
+    expect(() => encodePng(4, 1, PALETTE, segments(1, 2, 0, 0, 1))).toThrow(/wide/);
+    expect(() => encodePng(4, 1, PALETTE, segments(1, 2, 0, 1, 2))).toThrow(/wide/);
+    expect(() => encodePng(4, 1, PALETTE, segments(4, 2, 0, 0, 2))).toThrow(/palette/);
+    expect(() => encodePng(4, 1, PALETTE, segments(1, 2, -1, 0, 2))).toThrow(/palette/);
+    expect(() => encodePng(4, 1, PALETTE, segments(1.5, 2, 0, 0, 2))).toThrow(/palette/);
+    expect(() => encodePng(4, 1, PALETTE, segments(1, 0, 0, 4, 1))).toThrow(/at least one pixel/);
+    expect(() => encodePng(4, 1, PALETTE, segments(1, 4, 0, -1, 1))).toThrow(/at least one pixel/);
+    expect(() => encodePng(4, 1, PALETTE, segments(1, 2, 0, 0, 0))).toThrow(/at least one pixel/);
+    expect(() => encodePng(4, 1, PALETTE, segments(1, 2.5, 0, 0, 1))).toThrow(/at least one pixel/);
+    expect(() => encodePng(4, 1, PALETTE, segments(1, 4, 0, 0))).toThrow(RangeError);
   });
 });
