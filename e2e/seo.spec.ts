@@ -33,6 +33,14 @@ test('the calendar page is not indexed', async ({ page }) => {
   expect(await meta(page, 'robots')).toBe('noindex');
 });
 
+test('the wallpaper page is not indexed, and neither is anything the wallpaper server answers', async ({ page, request }) => {
+  await page.goto('/wallpaper');
+  expect(await meta(page, 'robots')).toBe('noindex');
+  const response = await request.get(`/w/${'a'.repeat(32)}.png?size=1179x2556`);
+  expect(response.status()).toBe(404);
+  expect(response.headers()['x-robots-tag']).toBe('noindex, nofollow');
+});
+
 test('robots.txt points at a sitemap that lists the home page', async ({ request }) => {
   const robots = await (await request.get('/robots.txt')).text();
   expect(robots).toMatch(/Allow: \//);
