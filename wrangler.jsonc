@@ -30,6 +30,9 @@
   ],
   // Only the custom domain, attached in the dashboard, serves the site: no
   // workers.dev address and no per-version preview addresses.
+  // A wallpaper's address is a secret, and Cloudflare's logs record the
+  // address of every request. New Workers have them on unless told otherwise.
+  "observability": { "enabled": false },
   "workers_dev": false,
   "preview_urls": false
 }
