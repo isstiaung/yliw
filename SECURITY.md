@@ -39,6 +39,30 @@ worth knowing:
   do unbounded work; or a dependency advisory that is actually reachable from
   this app.
 
+## Misuse of the wallpaper server
+
+Anyone can store a wallpaper without an account, so the server is built to be
+of no use for anything else:
+
+- **Nothing stored comes back out** except as a picture of squares. It cannot
+  host files, pages or links.
+- **Nothing can be found or listed.** A record is reached only with its
+  address, which cannot be guessed, and responses are marked never to be
+  cached or indexed.
+- **Everything is bounded.** A record is at most 42 KB, the size of the largest
+  calendar there can be. A picture is at most 5120 by 2880 pixels, and the
+  work to draw one does not grow with its size. Each visitor
+  address is limited to 60 pictures and 12 changes a minute.
+- **Uploads that are not wallpapers go away.** A record no device has fetched
+  is removed after 60 days.
+- **The worst a flood can do is pause the feature.** The public instance runs
+  on Cloudflare's free plan, which stops the Worker for the day at 100,000
+  requests or 1,000 saves. Live wallpapers then stop updating until midnight
+  UTC. The site, downloads and everything stored in your browser are served
+  as files and are not affected, and there is nothing to bill.
+- **Something offensive drawn in squares** can be removed by the maintainer
+  from its address alone: report it as below, with the address.
+
 ## Supported versions
 
 Only the latest commit on `main` is supported. There are no long-lived release

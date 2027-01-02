@@ -235,7 +235,9 @@ feature that uses a server, and only for people who turn it on:
   address. It stays in your browser and in your backup file, which is how a
   new device takes the wallpaper over. **Delete**, and **Start over**, remove
   the copy from the server.
-- A copy nobody fetches or updates for 400 days is removed.
+- A copy no device has ever fetched is removed after 60 days, and one in use
+  after 400 days without a fetch or an update. The app sends yours again when
+  you next open it.
 - The Worker writes no logs.
 
 A phone or computer then fetches the address on a schedule and sets the
@@ -318,6 +320,7 @@ the default palette — if you change one, keep the other in sync.
 | `npm test`          | Vitest, once                                  |
 | `npm run test:watch`| Vitest, watch mode                            |
 | `npm run test:e2e`  | Playwright, against the built `out/` — build first |
+| `npm run wallpaper:remove -- '<address>'` | Take a reported live wallpaper off the server |
 
 ## Deploying
 
@@ -342,7 +345,9 @@ visitor; all three are configured in `wrangler.jsonc`. Nothing on
 GitHub deploys it: a maintainer runs `npm run deploy`, after
 `npx wrangler login` once. That stops unless the folder is a clean, up-to-date
 `main` that has passed CI, then reinstalls the locked packages before building. Running `npx wrangler deploy` directly skips the
-check. Forks need their own `name` in `wrangler.jsonc`, and their own KV
+check. What keeps the wallpaper server from being misused, and what it costs
+if someone tries, is in [SECURITY.md](SECURITY.md#misuse-of-the-wallpaper-server).
+Forks need their own `name` in `wrangler.jsonc`, and their own KV
 namespace (`npx wrangler kv namespace create yliw-wallpapers`, then its id in
 place of the one there).
 
