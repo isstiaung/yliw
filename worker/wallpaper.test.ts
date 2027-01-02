@@ -159,6 +159,25 @@ describe('fetching the picture', () => {
     expect((await call(`/w/${secret}.png?size=1179x2556`, { method: 'POST' })).status).toBe(405);
   });
 
+  it('answers HEAD without drawing, and with the same verdicts', async () => {
+    const { secret } = await publish({ ...ALEX, endAge: 120 });
+    // Nothing is drawn, so there is no length to give, and asking does not count as using the wallpaper.
+    const head = await call(`/w/${secret}.png?size=5120x2880`, { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(head.headers.get('content-length')).toBeNull();
+    expect(pending).toHaveLength(0);
+
+    const statuses = async (query: string) => {
+      const path = `/w/${secret}.png?${query}`;
+      return [(await call(path)).status, (await call(path, { method: 'HEAD' })).status];
+    };
+    expect(await statuses('size=1179x2556')).toEqual([200, 200]);
+    expect(await statuses('size=320x320')).toEqual([400, 400]);
+    expect(await statuses('size=1x1')).toEqual([400, 400]);
+    expect((await call(`/w/${newSecret()}.png?size=1179x2556`, { method: 'HEAD' })).status).toBe(404);
+
+  });
+
   it('draws the largest data anyone could store, at the largest size', async () => {
     const events = Array.from({ length: 1000 }, (_, i) => ({ start: '1900-01-01', end: '2200-01-01', colour: `#${(i * 16000 + 17).toString(16).padStart(6, '0')}`, ongoing: i % 2 === 0 }));
     const { secret } = await publish({ ...ALEX, endAge: 120, events });

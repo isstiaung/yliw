@@ -10,7 +10,7 @@
  */
 import { editHashOf, MAX_BLOB_BYTES, MIN_BLOB_BYTES, recordIdOf, SECRET, TOKEN_43, unseal } from '../src/wallpaper/codec';
 import { parseOptions, pictureRequest, todayIn } from '../src/wallpaper/options';
-import { drawWallpaper } from '../src/wallpaper/picture';
+import { drawWallpaper, fits } from '../src/wallpaper/picture';
 
 /** The parts of Cloudflare's bindings this uses, so the tests can stand in for them. */
 export interface WallpaperStore {
@@ -79,6 +79,8 @@ async function allowed(limiter: RateLimiter | undefined, request: Request): Prom
   return success;
 }
 
+const TOO_SMALL = 'That screen is too small to hold this calendar.';
+
 const SLOW_DOWN = () => say(429, 'Too many requests. Try again in a minute.', { 'retry-after': '60' });
 
 /** The body, or null if it is larger than `limit`. Stops reading as soon as it is. */
@@ -127,8 +129,15 @@ async function picture(request: Request, url: URL, secret: string, env: Env, con
   const data = await unseal(secret, new Uint8Array(value));
   if (!data) return say(422, 'This wallpaper cannot be read. Open the app on the device that made it to send it again.');
 
-  const png = drawWallpaper(data, pictureRequest(parsed.options), todayIn(parsed.timeZone, now));
-  if (!png) return say(400, 'That screen is too small to hold this calendar.');
+  const size = pictureRequest(parsed.options);
+  const headers = { ...HEADERS, 'content-type': 'image/png', 'content-disposition': 'inline; filename="life-in-weeks.png"' };
+  if (request.method === 'HEAD') {
+    // Whether there would be a picture, without the work of drawing one.
+    return fits(data, size) ? new Response(null, { headers }) : say(400, TOO_SMALL);
+  }
+
+  const png = drawWallpaper(data, size, todayIn(parsed.timeZone, now));
+  if (!png) return say(400, TOO_SMALL);
 
   // A record in use must not expire. Rewriting is the only way to renew one,
   // so it is done at most once a month. The app could be saving a newer copy
@@ -141,14 +150,7 @@ async function picture(request: Request, url: URL, secret: string, env: Env, con
     );
   }
 
-  return new Response(png as BodyInit, {
-    headers: {
-      ...HEADERS,
-      'content-type': 'image/png',
-      'content-length': String(png.length),
-      'content-disposition': 'inline; filename="life-in-weeks.png"',
-    },
-  });
+  return new Response(png as BodyInit, { headers: { ...headers, 'content-length': String(png.length) } });
 }
 
 async function editKeyHash(request: Request): Promise<string | null> {
