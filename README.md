@@ -238,7 +238,8 @@ feature that uses a server, and only for people who turn it on:
 - A copy no device has ever fetched is removed after 60 days, and one in use
   after 400 days without a fetch or an update. The app sends yours again when
   you next open it.
-- The Worker writes no logs.
+- The Worker writes no logs, and Cloudflare's own log of requests to it is
+  switched off in `wrangler.jsonc`.
 
 A phone or computer then fetches the address on a schedule and sets the
 result as its wallpaper: the Shortcuts app on iPhone, iPad and Mac, or an
@@ -277,6 +278,7 @@ src/
 │   ├── picture.ts           # Week colours, and the rows of the picture
 │   ├── png.ts               # A PNG writer for pictures made of repeated rows
 │   ├── data.ts              # The dates and colours a wallpaper is drawn from
+│   ├── days.ts              # The calendar's date rules in whole numbers, for the server
 │   ├── options.ts           # What goes in a wallpaper address
 │   └── codec.ts             # Keys, and encryption of the stored copy
 └── utils/                   # Pure logic; *.test.ts sits beside each module
@@ -298,8 +300,11 @@ src/
     ├── wallpaperLink.ts    # This browser's live wallpaper: keys, sending, deleting
     └── eventColors.ts
 worker/                      # The only server code: live wallpapers, under /w/
-├── index.ts                 # Entry point
-└── wallpaper.ts             # Store, delete, and draw
+├── index.ts                 # Entry point, and the daily clean-up
+├── wallpaper.ts             # Store, delete, and draw
+├── records.ts               # The stored copies: one database row each
+└── standIns.ts              # Stand-ins for Cloudflare's bindings, for the tests
+migrations/                  # The database's tables
 ```
 
 Themes are defined as CSS variable sets under `[data-theme=…]` in
@@ -340,16 +345,17 @@ your site instead of yliw.isstiaung.me. The preview image is
 The public instance at [yliw.isstiaung.me](https://yliw.isstiaung.me) runs
 on Cloudflare Workers: the static files, plus `worker/index.ts`, which answers
 only `/w/…` for live wallpapers and passes every other request to the files.
-It keeps the encrypted copies in a KV namespace and limits requests per
-visitor; all three are configured in `wrangler.jsonc`. Nothing on
-GitHub deploys it: a maintainer runs `npm run deploy`, after
-`npx wrangler login` once. That stops unless the folder is a clean, up-to-date
-`main` that has passed CI, then reinstalls the locked packages before building. Running `npx wrangler deploy` directly skips the
-check. What keeps the wallpaper server from being misused, and what it costs
+It keeps the encrypted copies in a D1 database, clears out stale ones once a
+day and limits requests per visitor; all of it is configured in
+`wrangler.jsonc`. Nothing on GitHub deploys it: a maintainer runs
+`npm run deploy`, after `npx wrangler login` once. That stops unless the folder
+is a clean, up-to-date `main` that has passed CI, then reinstalls the locked
+packages, builds, and applies any new file in `migrations/` to the database
+before deploying. Running `npx wrangler deploy` directly skips the check. What keeps the wallpaper server from being misused, and what it costs
 if someone tries, is in [SECURITY.md](SECURITY.md#misuse-of-the-wallpaper-server).
-Forks need their own `name` in `wrangler.jsonc`, and their own KV
-namespace (`npx wrangler kv namespace create yliw-wallpapers`, then its id in
-place of the one there).
+Forks need their own `name` in `wrangler.jsonc`, and their own database
+(`npx wrangler d1 create yliw-wallpapers`, then its id in place of the one
+there).
 
 Build with `npm run build` rather than `next build` directly: the `postbuild`
 step (`scripts/sw-version.mjs`) gives each build's service worker its own

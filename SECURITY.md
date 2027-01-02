@@ -28,7 +28,10 @@ worth knowing:
   server does see the key each time it draws the picture.
 - **A wallpaper address is a password.** Anyone who has it can see the
   picture, and so your birth date and the shape of your life. It sits in the
-  shortcut that fetches it. **New address** ends the old one.
+  shortcut that fetches it. **New address** ends the old one. If the server's
+  copy has lapsed or been deleted, someone who has the address can also store
+  their own calendar under it, which stops yours being sent there until you
+  make a new address. It shows them nothing the address had not already.
 - **The edit key is in your backup file.** It is what lets a browser change or
   delete the server's copy. It is never in an address or a share link.
 - Vulnerabilities we care about are things like script injection via imported
@@ -51,15 +54,30 @@ of no use for anything else:
   cached or indexed.
 - **Everything is bounded.** A record is at most 42 KB, the size of the largest
   calendar there can be. A picture is at most 5120 by 2880 pixels, and the
-  work to draw one does not grow with its size. Each visitor
-  address is limited to 60 pictures and 12 changes a minute.
+  work to draw one depends on the calendar, which is at most 6,240 weeks, and
+  hardly at all on the picture's size. Each visitor is limited to 60 pictures
+  and 12 changes a minute, where a visitor is an IPv4 address or an IPv6
+  network.
 - **Uploads that are not wallpapers go away.** A record no device has fetched
   is removed after 60 days.
+- **The storage cannot be filled.** All visitors together can add a megabyte
+  of new wallpapers a day, which is room for a thousand ordinary ones. Past
+  that, new addresses wait until tomorrow; existing wallpapers go on being
+  drawn, updated and deleted. At that rate, and with the oldest records
+  expiring, what is stored levels off below what the free database holds.
+- **Two requests at once cannot undo each other.** Fetching a picture never
+  rewrites the calendar, so it cannot put back an older one or one that was
+  just deleted, and a name that is free goes to exactly one edit key.
 - **The worst a flood can do is pause the feature.** The public instance runs
-  on Cloudflare's free plan, which stops the Worker for the day at 100,000
-  requests or 1,000 saves. Live wallpapers then stop updating until midnight
-  UTC. The site, downloads and everything stored in your browser are served
-  as files and are not affected, and there is nothing to bill.
+  on Cloudflare's free plan, which stops the Worker for the day after 100,000
+  requests to wallpaper addresses, and the database after 100,000 changed
+  rows. Live wallpapers then stop updating until midnight UTC. The per-visitor
+  limits are approximate and someone with many addresses can get round them;
+  this pause is all that buys. The site, downloads and everything stored in
+  your browser are served as files, never run the Worker, and are not
+  affected, and there is nothing to bill.
+- **Nothing is logged.** The Worker writes no logs, and Cloudflare's own log
+  of requests to it, which would hold wallpaper addresses, is switched off.
 - **Something offensive drawn in squares** can be removed by the maintainer
   from its address alone: report it as below, with the address.
 
