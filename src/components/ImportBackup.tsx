@@ -4,7 +4,7 @@ import React, { useRef, useState } from 'react';
 import { useLifeData } from '@/contexts/LifeDataContext';
 import { parseImport } from '@/utils/localStorage';
 import { markBackedUp } from '@/utils/backup';
-import { adoptLink } from '@/utils/wallpaperLink';
+import { adoptLink, ADOPT_QUESTION, getWallpaperState } from '@/utils/wallpaperLink';
 
 /**
  * Restore an exported calendar where there is none yet: a new device, a
@@ -38,7 +38,8 @@ export default function ImportBackup() {
     }
     setUserData(userData);
     markBackedUp(userData); // the file it came from is the backup
-    adoptLink(wallpaper); // and it brings its wallpaper address with it
+    // It may bring its wallpaper address with it, but nothing is uploaded without a yes.
+    if (wallpaper && !getWallpaperState().link && window.confirm(ADOPT_QUESTION)) adoptLink(wallpaper);
   };
 
   return (

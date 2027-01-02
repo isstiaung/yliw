@@ -6,7 +6,7 @@ import { useLifeData } from '@/contexts/LifeDataContext';
 import StorageStatus from './StorageStatus';
 import { parseImport } from '@/utils/localStorage';
 import { downloadBackup, loadBackupRecord, markBackedUp } from '@/utils/backup';
-import { adoptLink } from '@/utils/wallpaperLink';
+import { adoptLink, ADOPT_QUESTION, getWallpaperState } from '@/utils/wallpaperLink';
 
 export default function DataControls({ className = '' }: { className?: string }) {
   const { state, setUserData } = useLifeData();
@@ -44,8 +44,8 @@ export default function DataControls({ className = '' }: { className?: string })
     }
     setUserData(userData);
     setRecord(markBackedUp(userData)); // the file it came from is the backup
-    // A wallpaper address in the file is taken up only where this browser has none.
-    const adopted = adoptLink(wallpaper);
+    // A wallpaper address in the file is taken up only where this browser has none, and only with a yes.
+    const adopted = Boolean(wallpaper) && !getWallpaperState().link && window.confirm(ADOPT_QUESTION) && adoptLink(wallpaper);
     setMessage(adopted ? 'Imported successfully, with your wallpaper address.' : 'Imported successfully.');
   };
 
