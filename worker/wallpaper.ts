@@ -40,9 +40,29 @@ export const say = (status: number, message: string, extra: Record<string, strin
 
 const done = (): Response => new Response(null, { status: 204, headers: HEADERS });
 
+/**
+ * Who a request is counted against. One IPv4 address is one customer, near
+ * enough. One IPv6 customer is handed a whole /64 and can use any address in
+ * it, so they are counted by the network: its first four groups.
+ */
+export function clientOf(request: Request): string {
+  const address = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  if (!address.includes(':')) return address;
+  const [head, tail] = address.toLowerCase().split('::');
+  const groups = head ? head.split(':') : [];
+  if (tail !== undefined) {
+    const last = tail ? tail.split(':') : [];
+    // An IPv4 address written at the end stands for two groups.
+    const lastLength = last.length + (tail.includes('.') ? 1 : 0);
+    while (groups.length + lastLength < 8) groups.push('0');
+    groups.push(...last);
+  }
+  return groups.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+
 async function allowed(limiter: RateLimiter | undefined, request: Request): Promise<boolean> {
   if (!limiter) return true;
-  const { success } = await limiter.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' });
+  const { success } = await limiter.limit({ key: clientOf(request) });
   return success;
 }
 

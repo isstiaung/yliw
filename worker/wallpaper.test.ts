@@ -4,7 +4,7 @@ import { editHashOf, newEditKey, newSecret, recordIdOf, seal } from '../src/wall
 import { DEFAULT_COLOURS, WallpaperData } from '../src/wallpaper/data';
 import { MAX_BLOB_BYTES } from '../src/wallpaper/codec';
 import { fileURLToPath } from 'node:url';
-import { Env, handle } from './wallpaper';
+import { clientOf, Env, handle } from './wallpaper';
 import { DAILY_INTAKE_BYTES, dayOf, KEEP_DAYS, KEEP_UNUSED_DAYS, sweep } from './records';
 import { localDatabase, LocalDatabase, MemoryLimiter, schemaIn } from './standIns';
 
@@ -489,6 +489,29 @@ describe('rate limits', () => {
     expect(await put()).toBe(204);
     expect(await put()).toBe(429);
     expect(store.records.size).toBe(2);
+  });
+
+  it('counts an IPv6 customer by their network, since every address in it is theirs', async () => {
+    const of = (ip: string) => clientOf(new Request(ORIGIN, { headers: { 'cf-connecting-ip': ip } }));
+    expect(of('203.0.113.7')).toBe('203.0.113.7');
+    expect(of('2001:db8:12:3400:1:2:3:4')).toBe('2001:db8:12:3400::/64');
+    expect(of('2001:db8:12:3400:ffff:ffff:ffff:ffff')).toBe('2001:db8:12:3400::/64');
+    expect(of('2001:0DB8:0012:3400::1')).toBe('2001:db8:12:3400::/64');
+    expect(of('2001:db8:12:3401::1')).toBe('2001:db8:12:3401::/64');
+    expect(of('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(of('2001:db8:0:0:0:0:0:1')).toBe('2001:db8:0:0::/64');
+    expect(of('::1')).toBe('0:0:0:0::/64');
+    expect(of('::ffff:203.0.113.7')).toBe('0:0:0:0::/64');
+    expect(of('2001:db8:1:2:3:4:203.0.113.7')).toBe('2001:db8:1:2::/64');
+    expect(clientOf(new Request(ORIGIN))).toBe('unknown');
+
+    const { secret } = await publish();
+    env.READS = new MemoryLimiter(2);
+    const path = `/w/${secret}.png?size=640x1136`;
+    expect((await call(path, { ip: '2001:db8:12:3400::1' })).status).toBe(200);
+    expect((await call(path, { ip: '2001:db8:12:3400::2' })).status).toBe(200);
+    expect((await call(path, { ip: '2001:db8:12:3400:9999::3' })).status).toBe(429);
+    expect((await call(path, { ip: '2001:db8:12:3401::1' })).status).toBe(200);
   });
 
   it('does not count a request it was never going to serve', async () => {
