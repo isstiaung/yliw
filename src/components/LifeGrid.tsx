@@ -16,7 +16,8 @@ import CompareControls, { CompareBy } from './CompareControls';
 import ShareControls from './ShareControls';
 import ThemeControls from './ThemeControls';
 import Logo from './Logo';
-import { FaArrowLeft, FaEdit, FaRedo } from 'react-icons/fa';
+import { FaArrowLeft, FaEdit, FaMobileAlt, FaRedo } from 'react-icons/fa';
+import Link from 'next/link';
 import { applyView, legendFor, MilestoneView } from '@/utils/categories';
 import { notesByWeek } from '@/utils/notes';
 import { useToday } from '@/utils/useToday';
@@ -544,6 +545,21 @@ export default function LifeGrid({ sharedData, banner }: LifeGridProps = {}) {
               )}
               <PrintControls years={userData.endAge} />
               <ExportControls userData={{ ...userData, events: shown }} events={userData.events} legend={legend} weekData={weekData} />
+              {!readOnly && (
+                <div className="card bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5">
+                  <h3 className="text-xs font-mono uppercase tracking-[0.18em] text-[var(--muted)] mb-4">Wallpaper</h3>
+                  <Link
+                    href="/wallpaper"
+                    className="w-full px-4 py-2.5 rounded-md border border-[var(--line)] text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors flex items-center justify-center gap-2"
+                  >
+                    <FaMobileAlt className="w-3.5 h-3.5" />
+                    Make a wallpaper
+                  </Link>
+                  <p className="mt-3 text-xs text-[var(--muted)]/80">
+                    For a phone or a computer, sized to the screen. It can keep itself up to date, so this week moves on by itself.
+                  </p>
+                </div>
+              )}
               {!readOnly && (
                 <CompareControls
                   other={other}
