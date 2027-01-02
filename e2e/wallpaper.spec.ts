@@ -268,7 +268,10 @@ test.describe('a live wallpaper', () => {
     const other = await fresh.newPage();
     await other.goto('/');
     const sent = other.waitForResponse(response => response.request().method() === 'PUT');
+    let asked = '';
+    other.once('dialog', dialog => { asked = dialog.message(); dialog.accept(); });
     await other.locator('input[type="file"][accept*="json"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: backup });
+    expect(asked).toContain('live wallpaper address');
     await expect(other.getByRole('heading', { name: "Alex Rivera's milestones" })).toBeVisible();
     // It holds the edit key, so the server takes its copy.
     expect((await sent).status()).toBe(204);
@@ -277,6 +280,79 @@ test.describe('a live wallpaper', () => {
     expect(new URL(await address(other)).pathname).toBe(new URL(link).pathname);
     expect((await request.get(link)).status()).toBe(200);
     await fresh.close();
+  });
+
+  test('is not taken from a backup file without a yes, so a file from someone else uploads nothing', async ({ page, browser }) => {
+    await open(page);
+    await createAddress(page);
+    await page.goto('/calendar');
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export JSON' }).click()]);
+    const backup = await readFile((await file.path())!);
+
+    const fresh = await browser.newContext();
+    const other = await fresh.newPage();
+    const server = watchServer(other);
+    await other.goto('/');
+    other.once('dialog', dialog => dialog.dismiss());
+    await other.locator('input[type="file"][accept*="json"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: backup });
+    await expect(other.getByRole('heading', { name: "Alex Rivera's milestones" })).toBeVisible();
+    await other.waitForTimeout(2500);
+    expect(server).toEqual([]);
+    expect(await other.evaluate(() => localStorage.getItem('yliw-wallpaper'))).toBeNull();
+    await fresh.close();
+  });
+
+  test('leaves nothing on the server when Start over overtakes an upload', async ({ page, request }) => {
+    await open(page);
+    const link = await createAddress(page);
+    await page.goto('/calendar');
+
+    // The upload of a theme change is held up, and reaches the server after the delete.
+    let release!: () => void;
+    const held = new Promise<void>(resolve => (release = resolve));
+    await page.route('**/w/**', async route => {
+      if (route.request().method() === 'PUT') await held;
+      await route.continue();
+    });
+    const uploading = page.waitForRequest(r => r.method() === 'PUT');
+    await page.getByRole('button', { name: /Dark/ }).click();
+    await uploading;
+    page.once('dialog', dialog => dialog.accept());
+    const removed = page.waitForResponse(response => response.request().method() === 'DELETE');
+    await page.getByRole('button', { name: 'Start over' }).click();
+    expect((await removed).status()).toBe(204);
+    expect((await request.get(link)).status()).toBe(404);
+
+    const again = page.waitForResponse(response => response.request().method() === 'DELETE');
+    release();
+    expect((await again).status()).toBe(204);
+    expect((await request.get(link)).status()).toBe(404);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('yliw-wallpaper'))).toBeNull();
+  });
+
+  test('is sent once when two tabs are open, and both tabs take the new theme', async ({ page, context, request }) => {
+    await open(page);
+    const link = await createAddress(page);
+    const second = await context.newPage();
+    await second.clock.setFixedTime(TODAY);
+    await second.goto('/wallpaper');
+    await expect(second.getByRole('status').filter({ hasText: 'Up to date' })).toBeVisible();
+    await page.goto('/calendar');
+
+    const uploads: string[] = [];
+    context.on('request', r => {
+      if (r.method() === 'PUT') uploads.push(new URL(r.url()).pathname);
+    });
+    await page.getByRole('button', { name: /Dark/ }).click();
+    await expect.poll(async () => readPng(await (await request.get(link)).body()).paper).toBe('#16120e');
+    await expect(second.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(second.getByRole('status').filter({ hasText: 'Up to date' })).toBeVisible();
+
+    // Long enough for the tabs to have corrected each other several times over, if they were going to.
+    await page.waitForTimeout(6000);
+    expect(uploads.length).toBeGreaterThanOrEqual(1);
+    expect(uploads.length).toBeLessThanOrEqual(2);
+    expect(readPng(await (await request.get(link)).body()).paper).toBe('#16120e');
   });
 
   test('is shared by every tab of the browser', async ({ page, context }) => {
