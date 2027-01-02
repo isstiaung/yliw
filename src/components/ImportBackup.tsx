@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 import { useLifeData } from '@/contexts/LifeDataContext';
 import { parseImport } from '@/utils/localStorage';
 import { markBackedUp } from '@/utils/backup';
+import { adoptLink } from '@/utils/wallpaperLink';
 
 /**
  * Restore an exported calendar where there is none yet: a new device, a
@@ -25,7 +26,7 @@ export default function ImportBackup() {
     setFailed(!result);
     if (!result) return;
 
-    const { userData, skipped } = result;
+    const { userData, skipped, wallpaper } = result;
     if (
       skipped.length > 0 &&
       !window.confirm(
@@ -37,6 +38,7 @@ export default function ImportBackup() {
     }
     setUserData(userData);
     markBackedUp(userData); // the file it came from is the backup
+    adoptLink(wallpaper); // and it brings its wallpaper address with it
   };
 
   return (

@@ -6,6 +6,7 @@ import { useLifeData } from '@/contexts/LifeDataContext';
 import StorageStatus from './StorageStatus';
 import { parseImport } from '@/utils/localStorage';
 import { downloadBackup, loadBackupRecord, markBackedUp } from '@/utils/backup';
+import { adoptLink } from '@/utils/wallpaperLink';
 
 export default function DataControls({ className = '' }: { className?: string }) {
   const { state, setUserData } = useLifeData();
@@ -29,7 +30,7 @@ export default function DataControls({ className = '' }: { className?: string })
       return;
     }
 
-    const { userData, skipped } = result;
+    const { userData, skipped, wallpaper } = result;
     const left = skipped.length
       ? ` ${skipped.length} milestone${skipped.length === 1 ? '' : 's'} could not be read and will be left out: ${skipped.join(', ')}.`
       : '';
@@ -43,7 +44,9 @@ export default function DataControls({ className = '' }: { className?: string })
     }
     setUserData(userData);
     setRecord(markBackedUp(userData)); // the file it came from is the backup
-    setMessage('Imported successfully.');
+    // A wallpaper address in the file is taken up only where this browser has none.
+    const adopted = adoptLink(wallpaper);
+    setMessage(adopted ? 'Imported successfully, with your wallpaper address.' : 'Imported successfully.');
   };
 
   return (
