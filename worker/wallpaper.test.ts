@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { inflateSync } from 'node:zlib';
 import { editHashOf, newEditKey, newSecret, recordIdOf, seal } from '../src/wallpaper/codec';
 import { DEFAULT_COLOURS, WallpaperData } from '../src/wallpaper/data';
-import { Env, handle, KEEP_SECONDS } from './wallpaper';
+import { MAX_BLOB_BYTES } from '../src/wallpaper/codec';
+import { Env, handle, KEEP_SECONDS, KEEP_UNUSED_SECONDS } from './wallpaper';
 import { MemoryLimiter, MemoryStore } from './memoryStore';
 
 const ALEX: WallpaperData = {
@@ -170,9 +171,42 @@ describe('fetching the picture', () => {
 });
 
 describe('keeping a record alive', () => {
+  it('keeps a record no device has fetched for 60 days, and one in use for 400', async () => {
+    const { secret, editKey, id } = await publish();
+    expect(store.records.get(id)).toMatchObject({ expirationTtl: KEEP_UNUSED_SECONDS });
+    expect(store.records.get(id)!.metadata.f).toBeUndefined();
+
+    // Sending it again, as the app does, does not make it a wallpaper in use.
+    const again = () => call(`/w/${id}`, { method: 'PUT', headers: { authorization: `Bearer ${editKey}` }, body: body(new Uint8Array(64)) });
+    await again();
+    expect(store.records.get(id)).toMatchObject({ expirationTtl: KEEP_UNUSED_SECONDS });
+    // Nor does asking for a picture it cannot give.
+    await call(`/w/${secret}.png?size=1179x2556`);
+    expect(pending).toHaveLength(0);
+
+    const { secret: real, editKey: key, id: used } = await publish();
+    expect((await call(`/w/${real}.png?size=1179x2556`)).status).toBe(200);
+    await Promise.all(pending);
+    expect(store.records.get(used)).toMatchObject({ expirationTtl: KEEP_SECONDS, metadata: { f: 1 } });
+    // And it stays in use when the calendar changes.
+    await call(`/w/${used}`, { method: 'PUT', headers: { authorization: `Bearer ${key}` }, body: body(await seal(real, ALEX)) });
+    expect(store.records.get(used)).toMatchObject({ expirationTtl: KEEP_SECONDS, metadata: { f: 1 } });
+  });
+
+  it('stores nothing larger than the largest calendar there can be', async () => {
+    const events = Array.from({ length: 1000 }, () => ({ start: '1990-03-12', end: '2110-03-12', colour: '#c05a2e', ongoing: false }));
+    const largest = await seal(newSecret(), { ...ALEX, endAge: 120, events });
+    expect(largest.length).toBeLessThanOrEqual(MAX_BLOB_BYTES);
+    expect(largest.length).toBeGreaterThan(MAX_BLOB_BYTES * 0.9); // the cap is a cap, not slack
+  });
+
   it('renews a record that is fetched, once a month', async () => {
     const { secret, id } = await publish();
-    expect(store.records.get(id)).toMatchObject({ expirationTtl: KEEP_SECONDS, metadata: { m: '2026-09' } });
+    expect(store.records.get(id)).toMatchObject({ metadata: { m: '2026-09' } });
+    await call(`/w/${secret}.png?size=1179x2556`, {}, new Date('2026-09-30T22:00:00Z'));
+    await Promise.all(pending);
+    pending = [];
+    expect(store.records.get(id)).toMatchObject({ expirationTtl: KEEP_SECONDS, metadata: { m: '2026-09', f: 1 } });
     const before = store.records.get(id)!.value;
 
     await call(`/w/${secret}.png?size=1179x2556`, {}, new Date('2026-09-30T23:00:00Z'));
@@ -181,7 +215,7 @@ describe('keeping a record alive', () => {
     await call(`/w/${secret}.png?size=1179x2556`, {}, new Date('2026-10-01T00:10:00Z'));
     await Promise.all(pending);
     expect(pending).toHaveLength(1);
-    expect(store.records.get(id)!.metadata).toEqual({ h: store.records.get(id)!.metadata.h, m: '2026-10' });
+    expect(store.records.get(id)!.metadata).toEqual({ h: store.records.get(id)!.metadata.h, m: '2026-10', f: 1 });
     expect(new Uint8Array(store.records.get(id)!.value)).toEqual(new Uint8Array(before));
 
     await call(`/w/${secret}.png?size=1179x2556`, {}, new Date('2026-10-20T00:10:00Z'));
@@ -242,10 +276,10 @@ describe('storing and removing', () => {
   it('refuses bodies that are too large or too small, without storing them', async () => {
     const id = await recordIdOf(newSecret());
     const headers = { authorization: `Bearer ${newEditKey()}` };
-    expect((await call(`/w/${id}`, { method: 'PUT', headers, body: body(new Uint8Array(64 * 1024 + 1)) })).status).toBe(413);
+    expect((await call(`/w/${id}`, { method: 'PUT', headers, body: body(new Uint8Array(MAX_BLOB_BYTES + 1)) })).status).toBe(413);
     expect((await call(`/w/${id}`, { method: 'PUT', headers, body: body(new Uint8Array(28)) })).status).toBe(400);
     expect((await call(`/w/${id}`, { method: 'PUT', headers })).status).toBe(400);
-    expect((await call(`/w/${id}`, { method: 'PUT', headers, body: body(new Uint8Array(64 * 1024)) })).status).toBe(204);
+    expect((await call(`/w/${id}`, { method: 'PUT', headers, body: body(new Uint8Array(MAX_BLOB_BYTES)) })).status).toBe(204);
 
     // A body that lies about its length is still cut off.
     const other = await recordIdOf(newSecret());

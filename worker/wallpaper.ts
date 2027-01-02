@@ -37,6 +37,8 @@ export interface RecordNote {
   h: string;
   /** The month the record was last written, `YYYY-MM`: when its time to live was last renewed. */
   m: string;
+  /** Set once a picture has been drawn from the record: some device uses it. */
+  f?: 1;
 }
 
 /**
@@ -44,6 +46,14 @@ export interface RecordNote {
  * it, so a wallpaper in daily use lasts as long as it is used.
  */
 export const KEEP_SECONDS = 400 * 24 * 60 * 60;
+
+/**
+ * Until a picture has been drawn from it, a record is kept for less. Anyone
+ * can store one, so this is what clears away uploads that were never
+ * wallpapers. The app sends a real one again every 30 days, which is well
+ * inside this, so a wallpaper waiting for its device to be set up stays.
+ */
+export const KEEP_UNUSED_SECONDS = 60 * 24 * 60 * 60;
 
 const HEADERS = {
   'cache-control': 'no-store',
@@ -124,9 +134,10 @@ async function picture(request: Request, url: URL, secret: string, env: Env, con
   // so it is done at most once a month. The app could be saving a newer copy
   // at this same moment and lose to this rewrite; it sends again the next time
   // the calendar changes or the app is opened after a month.
-  if (metadata.m !== monthOf(now)) {
+  // The first picture drawn also marks the record as in use, which is what earns it the longer life.
+  if (metadata.m !== monthOf(now) || metadata.f !== 1) {
     context.waitUntil(
-      env.WALLPAPERS.put(id, value, { expirationTtl: KEEP_SECONDS, metadata: { h: metadata.h, m: monthOf(now) } }).catch(() => {})
+      env.WALLPAPERS.put(id, value, { expirationTtl: KEEP_SECONDS, metadata: { h: metadata.h, m: monthOf(now), f: 1 } }).catch(() => {})
     );
   }
 
@@ -157,7 +168,11 @@ async function store(request: Request, id: string, env: Env, now: Date): Promise
   const { value, metadata } = await env.WALLPAPERS.getWithMetadata(id, 'arrayBuffer');
   if (value && (!isNote(metadata) || !sameHash(metadata.h, hash))) return say(403, 'That edit key does not match this wallpaper.');
 
-  await env.WALLPAPERS.put(id, body, { expirationTtl: KEEP_SECONDS, metadata: { h: hash, m: monthOf(now) } });
+  const inUse = Boolean(value) && isNote(metadata) && metadata.f === 1;
+  await env.WALLPAPERS.put(id, body, {
+    expirationTtl: inUse ? KEEP_SECONDS : KEEP_UNUSED_SECONDS,
+    metadata: inUse ? { h: hash, m: monthOf(now), f: 1 } : { h: hash, m: monthOf(now) },
+  });
   return done();
 }
 

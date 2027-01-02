@@ -140,7 +140,11 @@ export function subscribeSendStatus(onChange: () => void): () => void {
 export const getSendStatus = (): SendStatus => status;
 export const getServerSendStatus = (): SendStatus => 'idle';
 
-/** How long a copy on the server may go without being sent again. The server keeps one for 400 days. */
+/**
+ * How long a copy on the server may go without being sent again. The server
+ * keeps one that no device has fetched yet for 60 days, so this has to be
+ * comfortably less.
+ */
 export const RESEND_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function needsSending(link: WallpaperLink, packed: string, now: number = Date.now()): boolean {

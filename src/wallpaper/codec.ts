@@ -42,8 +42,11 @@ export function readLinkKeys(value: unknown): LinkKeys | null {
 
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
-/** A thousand milestones pack to about 40 KB. */
-export const MAX_BLOB_BYTES = 64 * 1024;
+/**
+ * The largest calendar there can be, a thousand milestones, packs to just
+ * over 40 KB. Nothing larger is a wallpaper, so nothing larger is stored.
+ */
+export const MAX_BLOB_BYTES = 42 * 1024;
 export const MIN_BLOB_BYTES = IV_BYTES + TAG_BYTES + 1;
 
 export function toBase64Url(bytes: Uint8Array): string {
