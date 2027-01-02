@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'Your Life In Weeks',
     short_name: 'Life in Weeks',
-    description: 'A printable calendar of every week of your life. Everything stays on your device.',
+    description: 'A printable calendar of every week of your life. No account, no tracking: it is kept on your device.',
     start_url: '/',
     scope: '/',
     display: 'standalone',

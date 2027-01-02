@@ -257,7 +257,7 @@ export default function SetupForm() {
         </form>
 
         <p className="mt-6 text-xs text-[var(--muted)] text-center">
-          Stored locally in your browser — never sent to any server.
+          Stored in your browser. Nothing is sent anywhere unless you later ask for a wallpaper that keeps itself up to date.
         </p>
         {!existing && <ImportBackup />}
       </div>

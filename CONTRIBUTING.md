@@ -62,9 +62,11 @@ is, so let's talk before you spend a weekend on it.
 
 These constraints explain most of the design decisions in the codebase:
 
-1. **Local-first, always.** No data leaves the browser. No accounts, no
-   servers, no analytics, no third-party requests at runtime. A PR that adds
-   one will be declined.
+1. **Local-first, always.** No accounts, no analytics, no third-party requests
+   at runtime, and no data leaves the browser unless its owner asks. There is
+   exactly one such case, the live wallpaper: opt-in, holding only what the
+   picture needs, encrypted before it is sent (see `src/wallpaper/codec.ts`).
+   A PR that sends anything else anywhere will be declined.
 2. **It has to print, and it has to export.** The screen view is secondary to
    the printed poster. If a change affects layout, check it at both A4 and A0
    with **Background graphics** enabled, and check the SVG export still opens
@@ -75,7 +77,8 @@ These constraints explain most of the design decisions in the codebase:
    deliberate example.
 4. **Static export must keep working.** `next.config.ts` sets
    `output: "export"`, so no server components with runtime data fetching, no
-   API routes, no middleware, no `next/image` loaders that need a server.
+   API routes, no middleware, no `next/image` loaders that need a server. The
+   Worker in `worker/` answers only `/w/…`; the site must work without it.
 
 ## Code conventions
 
