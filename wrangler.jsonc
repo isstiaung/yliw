@@ -3,10 +3,36 @@
   // Has to match the existing Worker: any other name creates a new one.
   "name": "yliw",
   "compatibility_date": "2026-07-01",
-  // Static files only: no Worker code runs.
-  "assets": { "directory": "./out" },
+  // The site is static files. The one piece of code, worker/index.ts, draws
+  // live wallpapers under /w/ and hands every other request to the files.
+  "main": "worker/index.ts",
+  "assets": {
+    "directory": "./out",
+    "binding": "ASSETS",
+    // Only these paths reach the code. Anything else is answered from the
+    // files without running it, which Cloudflare does not count or charge
+    // for: a file if there is one, and otherwise the 404 page. Without
+    // "404-page" every address that is not a file would run the code.
+    "run_worker_first": ["/w/*"],
+    "not_found_handling": "404-page"
+  },
+  // Encrypted wallpaper records. See migrations/ and worker/records.ts.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "yliw-wallpapers", "database_id": "e8d50b83-d05b-40db-a8e3-055e048df8cf", "migrations_dir": "migrations" }
+  ],
+  // Once a day, remove wallpapers nobody has used for too long.
+  "triggers": { "crons": ["17 3 * * *"] },
+  // Per visitor, per minute. Fetching a wallpaper once a day is far below
+  // either; these keep one machine from using up the day's free requests.
+  "ratelimits": [
+    { "name": "READS", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "WRITES", "namespace_id": "1002", "simple": { "limit": 12, "period": 60 } }
+  ],
   // Only the custom domain, attached in the dashboard, serves the site: no
   // workers.dev address and no per-version preview addresses.
+  // A wallpaper's address is a secret, and Cloudflare's logs record the
+  // address of every request. New Workers have them on unless told otherwise.
+  "observability": { "enabled": false },
   "workers_dev": false,
   "preview_urls": false
 }

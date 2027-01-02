@@ -59,4 +59,35 @@ test('works offline after a single visit', async ({ page, context }) => {
   // A page never visited before also opens, from the precached shell.
   await page.goto('/view#s=x');
   await expect(page.getByRole('heading', { name: "Can't open this link" })).toBeVisible();
+
+  // So does the wallpaper page, which draws its picture without a server.
+  await page.goto('/wallpaper');
+  await expect(page.getByRole('img', { name: /Preview of the wallpaper/ })).toBeVisible();
+});
+
+test('never keeps a live wallpaper in the offline cache', async ({ page }) => {
+  await seed(page);
+  await page.goto('/wallpaper');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+    }
+  });
+  await page.getByLabel('Screen', { exact: true }).selectOption('iphone');
+  await page.getByRole('button', { name: 'Create my wallpaper address' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Up to date' })).toBeVisible();
+  const address = await page.getByLabel('Address for this screen').inputValue();
+
+  const cached = await page.evaluate(async url => {
+    const response = await fetch(url);
+    const paths: string[] = [];
+    for (const name of await caches.keys()) {
+      for (const request of await (await caches.open(name)).keys()) paths.push(new URL(request.url).pathname);
+    }
+    return { status: response.status, wallpapers: paths.filter(path => path.startsWith('/w/')), pages: paths.length };
+  }, address);
+  expect(cached.status).toBe(200);
+  expect(cached.pages).toBeGreaterThan(5);
+  expect(cached.wallpapers).toEqual([]);
 });

@@ -4,6 +4,7 @@ import { FALLBACK_ICON } from './icons';
 import { readNotes } from './notes';
 import { MAX_EVENTS, MAX_NAME_LENGTH, MAX_QUOTE_LENGTH, MAX_TITLE_LENGTH } from './limits';
 import { formatDateForInput, mapDateRangeToWeeks, MAX_END_AGE, parseStrictDate } from '@/utils/dateCalculations';
+import { LinkKeys, readLinkKeys } from '@/wallpaper/codec';
 
 const STORAGE_KEY = 'yliw-user-data';
 /** The untouched original, kept when part of it could not be read. */
@@ -140,22 +141,32 @@ export function clearUserData(): void {
   discardDamagedData();
 }
 
-export function exportUserData(userData: UserData): string {
-  return JSON.stringify(serializeUserData(userData), null, 2);
+/**
+ * The backup file. With a live wallpaper it also carries the wallpaper's two
+ * keys, so that the address still belongs to its owner on a new device or
+ * after the browser is cleared. Only the file has them: they are not in the
+ * stored calendar, and never in a share link.
+ */
+export function exportUserData(userData: UserData, wallpaper?: LinkKeys | null): string {
+  const keys = wallpaper ? { wallpaper: { secret: wallpaper.secret, editKey: wallpaper.editKey } } : {};
+  return JSON.stringify({ ...serializeUserData(userData), ...keys }, null, 2);
 }
 
 export interface ImportResult {
   userData: UserData;
   /** Titles of milestones that could not be read and were left out. */
   skipped: string[];
+  /** The keys to a live wallpaper, if the file holds them. */
+  wallpaper: LinkKeys | null;
 }
 
 /** Read an exported file. Saves nothing: the caller asks before replacing. */
 export function parseImport(jsonString: string): ImportResult | null {
   try {
     const skipped: string[] = [];
-    const userData = deserializeUserData(JSON.parse(jsonString), title => skipped.push(title));
-    return userData && { userData, skipped };
+    const parsed: unknown = JSON.parse(jsonString);
+    const userData = deserializeUserData(parsed, title => skipped.push(title));
+    return userData && { userData, skipped, wallpaper: readLinkKeys((parsed as { wallpaper?: unknown }).wallpaper) };
   } catch {
     return null;
   }

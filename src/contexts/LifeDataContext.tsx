@@ -12,6 +12,7 @@ import {
   DamagedData,
 } from '@/utils/localStorage';
 import { clearBackupRecord } from '@/utils/backup';
+import { removeLink } from '@/utils/wallpaperLink';
 import { requestPersistence } from '@/utils/storageProtection';
 import { withNote } from '@/utils/notes';
 import { useToday } from '@/utils/useToday';
@@ -297,6 +298,9 @@ export function LifeDataProvider({ children }: { children: ReactNode }) {
     // has to be cleared here or the calendar comes back on the next load.
     clearUserData();
     clearBackupRecord();
+    // "Clears all your data" includes the copy a live wallpaper keeps on the
+    // server. If it cannot be reached now, the delete is retried on later visits.
+    void removeLink();
     setComparison(null);
     lastSeen.current = null;
     dispatch({ type: 'CLEAR_DATA' });

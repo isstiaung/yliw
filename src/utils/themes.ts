@@ -148,8 +148,19 @@ const SERVER_SNAPSHOT: ThemeSettings = { theme: 'warm', custom: {} };
 
 export function subscribeThemeSettings(onChange: () => void): () => void {
   listeners.add(onChange);
+  // A theme chosen in another tab is this tab's theme too, as with the calendar.
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== null && event.key !== THEME_KEY) return;
+    const next = loadThemeSettings();
+    if (JSON.stringify(next) === JSON.stringify(cachedSettings)) return;
+    cachedSettings = next;
+    applyThemeSettings(next);
+    onChange();
+  };
+  window.addEventListener('storage', onStorage);
   return () => {
     listeners.delete(onChange);
+    window.removeEventListener('storage', onStorage);
   };
 }
 

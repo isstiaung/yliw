@@ -23,7 +23,7 @@
  * Unstamped (a build that skipped the script), it is one fixed cache.
  */
 const CACHE = 'yliw-dev';
-const SHELL = ['/', '/calendar', '/view', '/manifest.webmanifest', '/icons/icon-192.png'];
+const SHELL = ['/', '/calendar', '/view', '/wallpaper', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 const ASSET = /\/_next\/static\/[^"'\s)\\]+/g;
 
@@ -75,6 +75,8 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // Live wallpapers are private, and change by the day: never kept here.
+  if (url.pathname.startsWith('/w/')) return;
 
   if (url.pathname.startsWith('/_next/static/')) {
     event.respondWith(

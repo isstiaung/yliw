@@ -6,6 +6,7 @@ import DataNotice from "@/components/DataNotice";
 import { themeInitScript } from "@/utils/themes";
 import { reloadScript } from "@/utils/reloadScript";
 import ServiceWorker from "@/components/ServiceWorker";
+import WallpaperSync from "@/components/WallpaperSync";
 import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/utils/site";
 
 const geistSans = Geist({
@@ -90,6 +91,7 @@ export default function RootLayout({
         <ServiceWorker />
         <LifeDataProvider>
           <DataNotice />
+          <WallpaperSync />
           {children}
         </LifeDataProvider>
       </body>

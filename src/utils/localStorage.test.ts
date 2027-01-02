@@ -262,6 +262,21 @@ describe('export / import', () => {
     expect(parseImport('{"garbage":true}')).toBeNull();
     expect(parseImport('not json at all')).toBeNull();
   });
+
+  it('carries the wallpaper keys in the backup file, and nowhere else', () => {
+    const keys = { secret: 'S'.repeat(32), editKey: 'E'.repeat(43) };
+    const file = exportUserData(sample(), keys);
+    expect(parseImport(file)!.wallpaper).toEqual(keys);
+    expect(parseImport(exportUserData(sample()))!.wallpaper).toBeNull();
+    expect(parseImport(exportUserData(sample(), null))!.wallpaper).toBeNull();
+    expect(exportUserData(sample())).not.toContain('wallpaper');
+    // Keys that are not keys are dropped, and the calendar still imports.
+    const bad = JSON.stringify({ ...JSON.parse(file), wallpaper: { secret: 'short', editKey: '../x' } });
+    expect(parseImport(bad)).toMatchObject({ wallpaper: null, skipped: [] });
+    // The stored calendar never holds them.
+    saveUserData(sample());
+    expect(localStorage.getItem('yliw-user-data')).not.toContain('secret');
+  });
 });
 
 describe('when the browser refuses to save', () => {

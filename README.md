@@ -7,7 +7,8 @@
 
 <p align="center">
   <strong><a href="https://yliw.isstiaung.me">Try it at yliw.isstiaung.me</a></strong>
-  — nothing to sign up for, and your data never leaves your browser.
+  — nothing to sign up for, and your calendar stays in your browser unless
+  you ask for a wallpaper that keeps itself up to date.
 </p>
 
 <p align="center">
@@ -39,8 +40,13 @@ https://github.com/user-attachments/assets/c5b2c938-5fff-4dbe-adc1-6d8499952224
 
 ## Highlights
 
-- **Everything stays on your device.** No account, no server, no analytics, no
-  network calls. Your data lives in `localStorage` and nowhere else.
+- **Everything stays on your device, unless you ask otherwise.** No account,
+  no analytics, no tracking. Your data lives in `localStorage`. The one
+  exception is opt-in: a [live wallpaper](#wallpaper) keeps an encrypted copy
+  of your dates and colours, and nothing else, on the server.
+- **A wallpaper for your phone or computer.** Sized to the screen, with the
+  chart where you want it. Download it, or get an address your device fetches
+  each day, so this week moves on by itself.
 - **Built for printing.** Six paper sizes from A5 to A0, each with box sizes
   tuned so a full 52 × 90 grid fits one page with room for the title, legend,
   and stats. Longer calendars, up to 120 years, shrink to fit.
@@ -201,6 +207,44 @@ Opening a link shows the calendar read-only and saves nothing. **Compare with
 mine** lays it over your own, still without saving it. **Save a copy
 as mine** keeps it, and asks first if that would replace your own calendar.
 
+### Wallpaper
+
+**Make a wallpaper** draws the calendar as a picture for a lock screen or a
+desktop: only the squares, in your theme's colours, with no name, titles or
+notes. Choose the screen (the page reads the size of the one it is opened on),
+one of nine positions for the chart, and its size. The preview shows roughly
+where the device's own clock or Dock will sit, and the chart keeps clear of
+them.
+
+**Download wallpaper** makes the picture in the browser. Nothing is sent
+anywhere, and the picture shows the week it was made.
+
+**Create my wallpaper address** is for a picture that keeps up. It is the one
+feature that uses a server, and only for people who turn it on:
+
+- The browser sends your birth date, the length of the calendar, the dates
+  and colours of your milestones, and your theme colours. It does not send
+  your name, titles, quote, notes, icons or categories.
+- That copy is encrypted in the browser first (AES-GCM), under a key that is
+  part of the address. The server stores ciphertext, filed under a hash of
+  the address, so a copy of its storage alone cannot be read. It sees the key
+  only while it draws a picture someone has asked for.
+- The address is the only way in: anyone who has it can see the picture, so
+  treat it like a password. **New address** ends the old one at once.
+- Changing or deleting the copy takes a second key that never appears in any
+  address. It stays in your browser and in your backup file, which is how a
+  new device takes the wallpaper over. **Delete**, and **Start over**, remove
+  the copy from the server.
+- A copy no device has ever fetched is removed after 60 days, and one in use
+  after 400 days without a fetch or an update. The app sends yours again when
+  you next open it.
+- The Worker writes no logs, and Cloudflare's own log of requests to it is
+  switched off in `wrangler.jsonc`.
+
+A phone or computer then fetches the address on a schedule and sets the
+result as its wallpaper: the Shortcuts app on iPhone, iPad and Mac, or an
+automation app such as Tasker on Android. The page lists the steps.
+
 ### Exporting and printing
 
 **Export** produces a PNG for sharing, an SVG for print, or an `.ics` file of
@@ -229,6 +273,14 @@ src/
 ├── contexts/
 │   └── LifeDataContext.tsx  # Single reducer + localStorage persistence
 ├── types/
+├── wallpaper/               # The wallpaper picture: shared by the app and the Worker
+│   ├── layout.ts            # Where the chart sits on a screen of any size
+│   ├── picture.ts           # Week colours, and the rows of the picture
+│   ├── png.ts               # A PNG writer for pictures made of repeated rows
+│   ├── data.ts              # The dates and colours a wallpaper is drawn from
+│   ├── days.ts              # The calendar's date rules in whole numbers, for the server
+│   ├── options.ts           # What goes in a wallpaper address
+│   └── codec.ts             # Keys, and encryption of the stored copy
 └── utils/                   # Pure logic; *.test.ts sits beside each module
     ├── dateCalculations.ts  # Birth-relative week maths
     ├── csv.ts               # CSV parse + per-row validation
@@ -245,7 +297,14 @@ src/
     ├── storageProtection.ts # Persistent storage and the install prompt
     ├── backup.ts           # What the last backup held, for the reminder
     ├── useToday.ts         # Today's date, updated when the day changes
+    ├── wallpaperLink.ts    # This browser's live wallpaper: keys, sending, deleting
     └── eventColors.ts
+worker/                      # The only server code: live wallpapers, under /w/
+├── index.ts                 # Entry point, and the daily clean-up
+├── wallpaper.ts             # Store, delete, and draw
+├── records.ts               # The stored copies: one database row each
+└── standIns.ts              # Stand-ins for Cloudflare's bindings, for the tests
+migrations/                  # The database's tables
 ```
 
 Themes are defined as CSS variable sets under `[data-theme=…]` in
@@ -266,6 +325,7 @@ the default palette — if you change one, keep the other in sync.
 | `npm test`          | Vitest, once                                  |
 | `npm run test:watch`| Vitest, watch mode                            |
 | `npm run test:e2e`  | Playwright, against the built `out/` — build first |
+| `npm run wallpaper:remove -- '<address>'` | Take a reported live wallpaper off the server |
 
 ## Deploying
 
@@ -273,7 +333,9 @@ The app is configured for [static export](https://nextjs.org/docs/app/guides/sta
 (`output: "export"` in `next.config.ts`), because it is entirely client-side.
 `npm run build` produces a plain HTML/CSS/JS bundle in `out/` that you can drop
 on any static host — Cloudflare Pages or Workers, Netlify, Vercel, GitHub
-Pages, or an S3 bucket. Nothing needs configuring. If you deploy a fork at
+Pages, or an S3 bucket. Nothing needs configuring. On a plain static host
+everything works except the live wallpaper address, which needs the Worker
+below; downloading a wallpaper still works. If you deploy a fork at
 your own domain, build with `SITE_URL=https://your.domain npm run build`, so
 that link previews, the canonical URL, `robots.txt` and the sitemap point at
 your site instead of yliw.isstiaung.me. The preview image is
@@ -281,11 +343,19 @@ your site instead of yliw.isstiaung.me. The preview image is
 `SITE_URL=https://your.domain node scripts/og-image.mjs`.
 
 The public instance at [yliw.isstiaung.me](https://yliw.isstiaung.me) runs
-on Cloudflare Workers static assets, configured in `wrangler.jsonc`. Nothing on
-GitHub deploys it: a maintainer runs `npm run deploy`, after
-`npx wrangler login` once. That stops unless the folder is a clean, up-to-date
-`main` that has passed CI, then reinstalls the locked packages before building. Running `npx wrangler deploy` directly skips the
-check. Forks need their own `name` in `wrangler.jsonc`.
+on Cloudflare Workers: the static files, plus `worker/index.ts`, which answers
+only `/w/…` for live wallpapers and passes every other request to the files.
+It keeps the encrypted copies in a D1 database, clears out stale ones once a
+day and limits requests per visitor; all of it is configured in
+`wrangler.jsonc`. Nothing on GitHub deploys it: a maintainer runs
+`npm run deploy`, after `npx wrangler login` once. That stops unless the folder
+is a clean, up-to-date `main` that has passed CI, then reinstalls the locked
+packages, builds, and applies any new file in `migrations/` to the database
+before deploying. Running `npx wrangler deploy` directly skips the check. What keeps the wallpaper server from being misused, and what it costs
+if someone tries, is in [SECURITY.md](SECURITY.md#misuse-of-the-wallpaper-server).
+Forks need their own `name` in `wrangler.jsonc`, and their own database
+(`npx wrangler d1 create yliw-wallpapers`, then its id in place of the one
+there).
 
 Build with `npm run build` rather than `next build` directly: the `postbuild`
 step (`scripts/sw-version.mjs`) gives each build's service worker its own

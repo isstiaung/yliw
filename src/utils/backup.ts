@@ -1,6 +1,7 @@
 import { UserData } from '@/types';
 import { downloadText } from './download';
 import { exportUserData } from './localStorage';
+import { getWallpaperState } from './wallpaperLink';
 
 /**
  * Remembers which milestones are in the last backup, so the app can suggest a
@@ -68,6 +69,6 @@ export function countNotBackedUp(userData: UserData, record: BackupRecord): numb
 
 export function downloadBackup(userData: UserData): BackupRecord {
   const safeName = (userData.name || 'life').toLowerCase().replace(/\s+/g, '-');
-  downloadText(exportUserData(userData), 'application/json', `${safeName}-in-weeks.json`);
+  downloadText(exportUserData(userData, getWallpaperState().link), 'application/json', `${safeName}-in-weeks.json`);
   return markBackedUp(userData);
 }

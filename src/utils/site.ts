@@ -13,7 +13,7 @@ export const SITE_TITLE = 'Your Life In Weeks — a printable calendar of every 
 
 export const SITE_DESCRIPTION =
   'One square for every week of your life. Mark the milestones that mattered, ' +
-  'print it as a poster, and keep it on your device: no account, no server, no tracking.';
+  'print it as a poster, and keep it on your device: no account, no tracking.';
 
 /**
  * The link-preview image, rendered by scripts/og-image.mjs. Listed explicitly

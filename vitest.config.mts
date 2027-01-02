@@ -12,6 +12,6 @@ export default defineConfig({
     // Everything under test is pure logic; nothing needs a DOM. The two
     // suites that touch browser APIs stub them explicitly.
     environment: 'node',
-    include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],
+    include: ['src/**/*.test.ts', 'worker/**/*.test.ts', 'scripts/**/*.test.mjs'],
   },
 });
