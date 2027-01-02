@@ -61,15 +61,39 @@ function announce(): void {
   for (const listener of listeners) listener();
 }
 
-function write(next: WallpaperState): void {
+/** Returns whether the browser kept it: a full or blocked storage keeps nothing. */
+function write(next: WallpaperState): boolean {
   cached = next;
+  let kept = true;
   try {
     if (!next.link && next.removals.length === 0) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, JSON.stringify(next));
   } catch (error) {
     console.error('Failed to save the wallpaper address:', error);
+    kept = false;
   }
   announce();
+  return kept;
+}
+
+/** The browser would not store the address, so there is none. */
+export class NotSavedError extends Error {
+  constructor() {
+    super('This browser would not save the wallpaper address.');
+    this.name = 'NotSavedError';
+  }
+}
+
+/**
+ * Take on a new address, or none at all. Keys that live only in memory would
+ * be gone at the next reload, leaving a copy on the server that nothing knows
+ * how to change or delete.
+ */
+function keep(before: WallpaperState, next: WallpaperState): boolean {
+  if (write(next)) return true;
+  cached = before;
+  announce();
+  return false;
 }
 
 export function subscribeWallpaper(onChange: () => void): () => void {
@@ -95,7 +119,8 @@ export const getWallpaperServerState = (): WallpaperState => EMPTY;
 
 /* ---- sending --------------------------------------------------------------- */
 
-export type SendStatus = 'idle' | 'sending' | 'failed';
+/** `refused`: the server has a copy under this address that our edit key does not open. Trying again will not help. */
+export type SendStatus = 'idle' | 'sending' | 'failed' | 'refused';
 let status: SendStatus = 'idle';
 const statusListeners = new Set<() => void>();
 
@@ -124,14 +149,27 @@ export function needsSending(link: WallpaperLink, packed: string, now: number = 
   return Number.isNaN(sentAt) || now - sentAt > RESEND_AFTER_MS;
 }
 
+let sending: Promise<unknown> = Promise.resolve();
+
 /**
  * Encrypt the calendar's dates and colours and store them under this
  * browser's address. Throws if the server did not take it.
+ *
+ * One at a time, in the order asked: two uploads side by side can arrive in
+ * either order, and the server keeps whichever lands last.
  */
-export async function sendWallpaper(data: WallpaperData): Promise<void> {
+export function sendWallpaper(data: WallpaperData): Promise<void> {
+  const turn = sending.then(() => sendNow(data));
+  sending = turn.catch(() => {});
+  return turn;
+}
+
+async function sendNow(data: WallpaperData): Promise<void> {
   const link = getWallpaperState().link;
   if (!link) return;
   const packed = packWallpaperData(data);
+  // The upload ahead of this one in the queue may have been the same calendar.
+  if (!needsSending(link, packed)) return;
   setStatus('sending');
   try {
     const response = await fetch(`/w/${await recordIdOf(link.secret)}`, {
@@ -139,16 +177,32 @@ export async function sendWallpaper(data: WallpaperData): Promise<void> {
       headers: { authorization: `Bearer ${link.editKey}`, 'content-type': 'application/octet-stream' },
       body: (await seal(link.secret, data)) as BodyInit,
     });
-    if (!response.ok) throw new Error(`The server answered ${response.status}.`);
-    // Another tab, or Delete, may have changed the address while this was in flight.
+    if (!response.ok) {
+      setStatus(response.status === 403 ? 'refused' : 'failed');
+      throw new Error(`The server answered ${response.status}.`);
+    }
     const current = getWallpaperState();
     if (current.link?.secret === link.secret) {
       write({ ...current, link: { ...current.link, sent: packed, sentOn: new Date().toISOString() } });
     }
     setStatus('idle');
   } catch (error) {
-    setStatus('failed');
+    if (getSendStatus() === 'sending') setStatus('failed');
     throw error;
+  } finally {
+    // Delete, or another tab, may have ended this address while the upload
+    // was on its way. If the upload reached the server after the delete did,
+    // the copy is back, and nothing would ever remove it: delete it again.
+    // This holds even when the upload seemed to fail, since the server may
+    // have taken it and only the answer was lost.
+    const current = getWallpaperState();
+    if (current.link?.secret !== link.secret) {
+      if (!current.removals.some(removal => removal.secret === link.secret)) {
+        write({ ...current, removals: [...current.removals, { secret: link.secret, editKey: link.editKey }] });
+      }
+      if (getSendStatus() !== 'sending') setStatus('idle');
+      await flushRemovals();
+    }
   }
 }
 
@@ -174,17 +228,27 @@ export async function flushRemovals(): Promise<void> {
 
 /** Start a live wallpaper: new keys, nothing sent yet. */
 export function createLink(): WallpaperLink {
+  const before = getWallpaperState();
   const link: WallpaperLink = { secret: newSecret(), editKey: newEditKey(), sent: null, sentOn: null };
-  write({ ...getWallpaperState(), link });
+  if (!keep(before, { ...before, link })) throw new NotSavedError();
   return link;
 }
+
+/** Asked before a backup's wallpaper address is taken up: from then on this browser uploads to it. */
+export const ADOPT_QUESTION =
+  'This backup includes a live wallpaper address. Keep that wallpaper up to date from this browser? ' +
+  'The dates and colours of your calendar will be sent to the server, as they were before. ' +
+  'Choose Cancel if the file came from someone else: they would see your calendar at that address.';
 
 /** Take over an address from a backup file, on a browser that has none. */
 export function adoptLink(keys: LinkKeys | null | undefined): boolean {
   const current = getWallpaperState();
   if (!keys || current.link) return false;
-  write({ ...current, link: { ...keys, sent: null, sentOn: null } });
-  return true;
+  return keep(current, {
+    link: { ...keys, sent: null, sentOn: null },
+    // If this very address was deleted here and the server has not heard yet, it is wanted again.
+    removals: current.removals.filter(removal => removal.secret !== keys.secret),
+  });
 }
 
 /**

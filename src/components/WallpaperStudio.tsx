@@ -15,6 +15,7 @@ import {
   getServerSendStatus,
   getWallpaperServerState,
   getWallpaperState,
+  NotSavedError,
   removeLink,
   replaceLink,
   sendWallpaper,
@@ -186,8 +187,12 @@ export default function WallpaperStudio({ userData }: { userData: UserData }) {
     setMessage(null);
     try {
       await work();
-    } catch {
-      setMessage('Could not reach the server. Check your connection: it will be sent when you are back online.');
+    } catch (error) {
+      if (error instanceof NotSavedError) {
+        setMessage('This browser would not save the address, so none was made. Its storage may be full or turned off.');
+      } else if (getSendStatus() !== 'refused') {
+        setMessage('Could not reach the server. Check your connection: it will be sent when you are back online.');
+      }
     } finally {
       setBusy(false);
     }
@@ -439,8 +444,10 @@ export default function WallpaperStudio({ userData }: { userData: UserData }) {
                   )}
 
                   <p role="status" className="mt-3 text-xs text-[var(--muted)]">
-                    {sendStatus === 'failed'
-                      ? 'The server could not be reached. Your latest changes will be sent when you are back online.'
+                    {sendStatus === 'refused'
+                      ? 'The server would not take changes to this address: it was made with a different key, perhaps in an older backup. Make a new address to carry on.'
+                      : sendStatus === 'failed'
+                      ? 'The server could not be reached. Your latest changes will be sent when it can be.'
                       : inStep
                         ? `Up to date${link.sentOn ? `: last sent ${new Date(link.sentOn).toLocaleDateString()}` : ''}. Changes to your calendar are sent by themselves.`
                         : 'Sending your calendar…'}
@@ -450,7 +457,11 @@ export default function WallpaperStudio({ userData }: { userData: UserData }) {
                     position and size for this screen: change them above and the address changes with them. The week turns over at midnight in {timeZone}.
                   </p>
 
-                  <div className="mt-4 space-y-2 text-sm text-[var(--ink)]">
+                  <p className="mt-4 text-xs text-[var(--muted)]/80">
+                    Any app that can fetch a picture from an address and set it as the wallpaper will do. These are the usual ways; the names of
+                    the steps change between versions.
+                  </p>
+                  <div className="mt-2 space-y-2 text-sm text-[var(--ink)]">
                     <details className="rounded-md border border-[var(--line)] px-3 py-2">
                       <summary className="cursor-pointer">iPhone or iPad</summary>
                       <ol className="mt-2 ml-4 list-decimal space-y-1 text-xs text-[var(--muted)]">

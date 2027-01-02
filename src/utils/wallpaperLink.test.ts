@@ -154,6 +154,114 @@ describe('a wallpaper address', () => {
     expect(link.getWallpaperState().link?.secret).toBe(keys.secret);
   });
 
+  it('never leaves a copy behind when Delete overtakes an upload', async () => {
+    const link = await load();
+    const { secret } = link.createLink();
+    // The upload is on its way when the address is deleted, and reaches the server second.
+    const real = globalThis.fetch;
+    let release!: () => void;
+    const held = new Promise<void>(resolve => (release = resolve));
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      if (init.method === 'PUT') await held;
+      return real(path, init);
+    });
+    const upload = link.sendWallpaper(DATA);
+    await link.removeLink();
+    expect(server.records.size).toBe(0);
+    release();
+    await upload;
+    await vi.waitFor(() => expect(link.getWallpaperState().removals).toEqual([]));
+
+    expect(server.records.has(await recordIdOf(secret))).toBe(false);
+    expect(link.getWallpaperState()).toEqual({ link: null, removals: [] });
+  });
+
+  it('sends one upload at a time, so the newest is the one the server keeps', async () => {
+    const link = await load();
+    const { secret } = link.createLink();
+    const older = { ...DATA, endAge: 80 };
+    const real = globalThis.fetch;
+    let inFlight = 0;
+    let most = 0;
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      most = Math.max(most, ++inFlight);
+      // The first upload is the slow one: sent side by side it would land last and win.
+      await new Promise(resolve => setTimeout(resolve, inFlight === 1 && most === 1 ? 30 : 0));
+      try {
+        return await real(path, init);
+      } finally {
+        inFlight--;
+      }
+    });
+    await Promise.all([link.sendWallpaper(older), link.sendWallpaper(DATA)]);
+
+    expect(most).toBe(1);
+    const record = server.records.get(await recordIdOf(secret))!;
+    expect(await unseal(secret, new Uint8Array(record.value))).toEqual(DATA);
+    expect(link.getWallpaperState().link?.sent).toBe(packWallpaperData(DATA));
+  });
+
+  it('does not send again what the server already has', async () => {
+    const link = await load();
+    link.createLink();
+    await Promise.all([link.sendWallpaper(DATA), link.sendWallpaper(DATA)]);
+    await link.sendWallpaper(DATA);
+    expect(requests.map(r => r.method)).toEqual(['PUT']);
+  });
+
+  it('says so when the server refuses the key, which no retry will fix', async () => {
+    const link = await load();
+    const secret = newSecret();
+    // Someone else holds this address: the file's edit key is not the one it was made with.
+    await handle(
+      new Request(`https://yliw.example/w/${await recordIdOf(secret)}`, {
+        method: 'PUT', headers: { authorization: `Bearer ${newEditKey()}` }, body: new Uint8Array(64) as BodyInit,
+      }),
+      { ASSETS: { fetch: async () => new Response('site') }, WALLPAPERS: server },
+      { waitUntil: () => {} }
+    );
+    link.adoptLink({ secret, editKey: newEditKey() });
+    await expect(link.sendWallpaper(DATA)).rejects.toThrow('403');
+    expect(link.getSendStatus()).toBe('refused');
+    expect(link.getWallpaperState().link?.sent).toBeNull();
+  });
+
+  it('makes no address the browser cannot keep', async () => {
+    const link = await load();
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => {
+        throw new DOMException('full', 'QuotaExceededError');
+      },
+      removeItem: () => {},
+    });
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(() => link.createLink()).toThrow(link.NotSavedError);
+    expect(link.adoptLink({ secret: newSecret(), editKey: newEditKey() })).toBe(false);
+    quiet.mockRestore();
+
+    // Nothing to upload, so nothing on the server that a reload would forget how to delete.
+    expect(link.getWallpaperState().link).toBeNull();
+    await link.sendWallpaper(DATA);
+    expect(requests).toEqual([]);
+  });
+
+  it('does not delete an address that a backup has just brought back', async () => {
+    const link = await load();
+    const keys = link.createLink();
+    await link.sendWallpaper(DATA);
+    online = false;
+    await link.removeLink(); // the delete is still waiting
+    expect(link.getWallpaperState().removals).toHaveLength(1);
+
+    expect(link.adoptLink({ secret: keys.secret, editKey: keys.editKey })).toBe(true);
+    expect(link.getWallpaperState().removals).toEqual([]);
+    online = true;
+    await link.flushRemovals();
+    await link.sendWallpaper(DATA);
+    expect(server.records.has(await recordIdOf(keys.secret))).toBe(true);
+  });
+
   it('ignores stored keys that are not keys', async () => {
     storage.set('yliw-wallpaper', JSON.stringify({ link: { secret: '../../etc', editKey: 'x' }, removals: [{ secret: 1 }, null, 'x'] }));
     expect((await load()).getWallpaperState()).toEqual({ link: null, removals: [] });
