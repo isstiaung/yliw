@@ -5,7 +5,7 @@ import { DEFAULT_COLOURS, WallpaperData } from '../src/wallpaper/data';
 import { MAX_BLOB_BYTES } from '../src/wallpaper/codec';
 import { fileURLToPath } from 'node:url';
 import { Env, handle } from './wallpaper';
-import { dayOf, KEEP_DAYS, KEEP_UNUSED_DAYS, sweep } from './records';
+import { DAILY_INTAKE_BYTES, dayOf, KEEP_DAYS, KEEP_UNUSED_DAYS, sweep } from './records';
 import { localDatabase, LocalDatabase, MemoryLimiter, schemaIn } from './standIns';
 
 const SCHEMA = schemaIn(fileURLToPath(new URL('../migrations', import.meta.url)));
@@ -325,6 +325,70 @@ describe('requests that arrive together', () => {
     expect(await put()).toBe(204);
     expect(await remove()).toBe(204);
     expect(store.records.size).toBe(0);
+  });
+});
+
+describe('how much the server takes in', () => {
+  const put = (id: string, key: string, bytes: number, now = NOW) =>
+    call(`/w/${id}`, { method: 'PUT', headers: { authorization: `Bearer ${key}` }, body: body(new Uint8Array(bytes)) }, now);
+
+  it('stops taking new wallpapers for the day once a megabyte of them has arrived, and starts again the next', async () => {
+    const key = newEditKey();
+    const full = Math.floor(DAILY_INTAKE_BYTES / MAX_BLOB_BYTES);
+    const ids: string[] = [];
+    for (let n = 0; n < full; n++) {
+      ids.push(await recordIdOf(newSecret()));
+      expect((await put(ids[n], key, MAX_BLOB_BYTES)).status, `wallpaper ${n}`).toBe(204);
+    }
+    const refused = await put(await recordIdOf(newSecret()), key, MAX_BLOB_BYTES);
+    expect(refused.status).toBe(503);
+    expect(refused.headers.get('retry-after')).toBe('3600');
+    expect(store.records.size).toBe(full);
+
+    // What is already there can still be sent again, changed, and removed.
+    expect((await put(ids[0], key, MAX_BLOB_BYTES)).status).toBe(204);
+    expect((await put(ids[0], key, 500)).status).toBe(204);
+    expect((await call(`/w/${ids[1]}`, { method: 'DELETE', headers: { authorization: `Bearer ${key}` } })).status).toBe(204);
+    // And every picture is still drawn.
+    const { secret } = await publish(ALEX, later(-1));
+    expect((await call(`/w/${secret}.png?size=1179x2556`)).status).toBe(200);
+
+    expect((await put(await recordIdOf(newSecret()), key, MAX_BLOB_BYTES, later(1))).status).toBe(204);
+  });
+
+  it('counts a small wallpaper as a kilobyte, so rows cannot be piled up for free', async () => {
+    const key = newEditKey();
+    let stored = 0;
+    for (;;) {
+      const status = (await put(await recordIdOf(newSecret()), key, 40)).status;
+      if (status !== 204) {
+        expect(status).toBe(503);
+        break;
+      }
+      stored++;
+      if (stored > 2000) break;
+    }
+    expect(stored).toBe(1024);
+  });
+
+  it('counts only what a wallpaper grows by', async () => {
+    const key = newEditKey();
+    const id = await recordIdOf(newSecret());
+    const taken = () => (store.sqlite.prepare('SELECT bytes FROM intake WHERE day = ?').get(dayOf(NOW)) as { bytes: number } | undefined)?.bytes ?? 0;
+    await put(id, key, 3000);
+    expect(taken()).toBe(3000);
+    await put(id, key, 3000);
+    await put(id, key, 100);
+    expect(taken()).toBe(3000);
+    await put(id, key, 5100);
+    expect(taken()).toBe(8000);
+    // Someone else's key is turned away before anything is counted.
+    expect((await put(id, newEditKey(), MAX_BLOB_BYTES)).status).toBe(403);
+    expect(taken()).toBe(8000);
+
+    // Yesterday's count is cleared away with everything else that is out of date.
+    await sweep(store, later(1));
+    expect(taken()).toBe(0);
   });
 });
 

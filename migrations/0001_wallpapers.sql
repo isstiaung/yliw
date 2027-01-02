@@ -11,3 +11,9 @@ CREATE TABLE wallpapers (
   written INTEGER NOT NULL,
   fetched INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
+
+-- How many bytes of new wallpapers were taken in on each day, to cap it.
+CREATE TABLE intake (
+  day INTEGER PRIMARY KEY,
+  bytes INTEGER NOT NULL
+) WITHOUT ROWID;

@@ -33,6 +33,18 @@ export const KEEP_UNUSED_DAYS = 60;
 /** A fetch is noted at most this often: one small write a month for each wallpaper in use. */
 export const NOTE_FETCH_EVERY_DAYS = 30;
 
+/**
+ * The new bytes taken in per day, over all wallpapers. Rows are removed after
+ * KEEP_DAYS at the latest, so however hard someone tries to fill the database
+ * it levels off at about 400 MB, inside the 500 MB a free D1 database holds.
+ * A calendar is usually under a kilobyte: this is room for a thousand new
+ * ones a day.
+ */
+export const DAILY_INTAKE_BYTES = 1024 * 1024;
+
+/** What a new row counts as at least, whatever its size: a row has a cost of its own. */
+export const NEW_ROW_BYTES = 1024;
+
 /** Days since 1970, by the server's clock (UTC). */
 export const dayOf = (now: Date): number => Math.floor(now.getTime() / 86_400_000);
 
@@ -57,14 +69,24 @@ export async function noteFetch(db: Database, id: string, now: Date): Promise<vo
   await db.prepare('UPDATE wallpapers SET fetched = ?2 WHERE id = ?1 AND fetched < ?2').bind(id, dayOf(now)).run();
 }
 
-export type Stored = 'stored' | 'not yours';
+export type Stored = 'stored' | 'not yours' | 'full for today';
 
 /** Store a calendar under `id`, which is free to whoever comes first and after that belongs to their edit key. */
 export async function storeRecord(db: Database, id: string, blob: Uint8Array, editHash: string, now: Date): Promise<Stored> {
   const day = dayOf(now);
-  const before = await db.prepare('SELECT edit FROM wallpapers WHERE id = ?1').bind(id).first<{ edit: string }>();
+  const before = await db
+    .prepare('SELECT (SELECT edit FROM wallpapers WHERE id = ?1) AS edit, (SELECT length(blob) FROM wallpapers WHERE id = ?1) AS size, (SELECT bytes FROM intake WHERE day = ?2) AS taken')
+    .bind(id, day)
+    .first<{ edit: string | null; size: number | null; taken: number | null }>();
   // A plain comparison: what is compared is a hash of the key, and knowing the hash does not give the key.
-  if (before && before.edit !== editHash) return 'not yours';
+  if (before?.edit && before.edit !== editHash) return 'not yours';
+
+  // Only what is new counts against the day: sending the same calendar again is free.
+  const added = before?.edit ? blob.length - (before.size ?? 0) : Math.max(blob.length, NEW_ROW_BYTES);
+  if (added > 0) {
+    if ((before?.taken ?? 0) + added > DAILY_INTAKE_BYTES) return 'full for today';
+    await db.prepare('INSERT INTO intake (day, bytes) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET bytes = bytes + excluded.bytes').bind(day, added).run();
+  }
 
   // The key is checked again in the statement that writes: if someone else took
   // the id since it was looked up, nothing changes. The note of the last fetch is left alone.
@@ -89,5 +111,6 @@ export async function sweep(db: Database, now: Date): Promise<number> {
     .prepare('DELETE FROM wallpapers WHERE (fetched = 0 AND written < ?1) OR (fetched > 0 AND written < ?2 AND fetched < ?2)')
     .bind(day - KEEP_UNUSED_DAYS, day - KEEP_DAYS)
     .run();
+  await db.prepare('DELETE FROM intake WHERE day < ?1').bind(day).run();
   return meta.changes;
 }

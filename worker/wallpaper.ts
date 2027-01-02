@@ -125,6 +125,9 @@ async function store(request: Request, id: string, env: Env, now: Date): Promise
 
   const stored = await storeRecord(env.DB, id, body, hash, now);
   if (stored === 'not yours') return say(403, NOT_YOURS);
+  if (stored === 'full for today') {
+    return say(503, 'The server has taken in all the new wallpapers it can for today. Try again tomorrow.', { 'retry-after': '3600' });
+  }
   return done();
 }
 
